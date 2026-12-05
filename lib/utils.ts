@@ -1,3 +1,4 @@
+import type { DB, OrderItem } from './types';
 export const inr = (n: number) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
 export const inr2 = (n: number) => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const uid = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : 'id-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10));
@@ -37,4 +38,49 @@ export async function hashPassword(pw: string): Promise<string> {
 export async function verifyPassword(stored: string, input: string): Promise<boolean> {
   if (stored && stored.startsWith('sha256:')) return (await hashPassword(input)) === stored;
   return stored === input; // legacy demo seed accounts only
+}
+
+// ---- Phase 3 helpers ----
+export const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v || '');
+export const daysUntil = (dateStr?: string) => { if (!dateStr) return 9999; const d = Math.ceil((new Date(dateStr + 'T23:59:59').getTime() - Date.now()) / 864e5); return d; };
+export function playBeep(times = 2) {
+  try {
+    const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext; if (!Ctx) return;
+    const ctx = new Ctx(); let t = ctx.currentTime;
+    for (let i = 0; i < times; i++) { const o = ctx.createOscillator(); const g = ctx.createGain(); o.type = 'sine'; o.frequency.value = 880; g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.22); o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.25); t += 0.3; }
+    setTimeout(() => { try { ctx.close(); } catch {} }, 1500);
+  } catch {}
+}
+export function downloadFile(filename: string, content: string, mime = 'text/plain') {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([content], { type: mime })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+// Recipe / BOM deduction: sign=1 deduct on sale, sign=-1 restore on void. Returns names of items now at/below reorder level.
+export function applyRecipe(db: DB, tenantId: string, items: OrderItem[], sign: 1 | -1 = 1): string[] {
+  const low: string[] = [];
+  items.forEach(it => {
+    const prod = db.products.find(p => p.tenant_id === tenantId && ((it.product_id && p.id === it.product_id) || p.name === it.name));
+    (prod?.recipe || []).forEach(line => {
+      const inv = db.inventory.find(x => x.tenant_id === tenantId && (x.id === line.inventory_id || x.name === line.name));
+      if (!inv) return;
+      inv.qty = Math.max(0, Math.round((inv.qty - sign * line.qty * it.qty) * 100) / 100);
+      if (sign === 1 && inv.qty <= inv.reorder_level) low.push(inv.name);
+    });
+  });
+  return low;
+}
+export function buildTenantBackup(db: DB, tenantId: string) {
+  const t = db.tenants.find(x => x.id === tenantId);
+  return {
+    app: 'RasoiCloud', version: 1, exported_at: new Date().toISOString(), tenant: t,
+    products: db.products.filter(x => x.tenant_id === tenantId),
+    orders: db.orders.filter(x => x.tenant_id === tenantId),
+    customers: db.customers.filter(x => x.tenant_id === tenantId),
+    khata: (db.khata || []).filter(x => x.tenant_id === tenantId),
+    day_closings: (db.day_closings || []).filter(x => x.tenant_id === tenantId),
+    inventory: db.inventory.filter(x => x.tenant_id === tenantId),
+    suppliers: db.suppliers.filter(x => x.tenant_id === tenantId),
+    expenses: db.expenses.filter(x => x.tenant_id === tenantId),
+    coupons: db.coupons.filter(x => x.tenant_id === tenantId),
+    tables: db.tables.filter(x => x.tenant_id === tenantId),
+  };
 }

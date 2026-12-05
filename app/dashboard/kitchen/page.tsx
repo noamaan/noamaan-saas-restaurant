@@ -1,5 +1,6 @@
 'use client';
-import { deepClone } from '@/lib/utils';
+import { deepClone, playBeep } from '@/lib/utils';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from '@/lib/store';
 import { hasFeature, Locked } from '@/lib/ui';
 export default function Kitchen() {
@@ -7,9 +8,22 @@ export default function Kitchen() {
   if (!tenant) return null;
   if (!hasFeature(plan?.features, 'KOT')) return <Locked feature="Kitchen Display (KOT)" />;
   const cols: [string, string][] = [['new', '🆕 New'], ['preparing', '👨‍🍳 Preparing'], ['ready', '✅ Ready'], ['served', '🍽️ Served']];
-  const setKot = (id: string, s: any) => update(prev => { const d = deepClone(prev); const o = d.orders.find(x => x.id === id); if (o) o.kot_status = s; return d; }, 'kot_' + s);
+  const setKot = (id: string, s: any) => update(prev => { const d = deepClone(prev); const o = d.orders.find(x => x.id === id); if (o) { o.kot_status = s; o.synced = false; } return d; }, 'kot_' + s);
+  const [soundOn, setSoundOn] = useState(() => { try { return localStorage.getItem('kitchen-sound') !== 'off'; } catch { return true; } });
+  const prevNew = useRef<number | null>(null);
+  const newCount = db.orders.filter(o => o.tenant_id === tenant.id && o.kot_status === 'new' && o.status !== 'cancelled').length;
+  useEffect(() => { try { localStorage.setItem('kitchen-sound', soundOn ? 'on' : 'off'); } catch {} }, [soundOn]);
+  useEffect(() => {
+    if (prevNew.current !== null && newCount > prevNew.current) {
+      if (soundOn) playBeep(3);
+      try { if ('Notification' in window && Notification.permission === 'granted') new Notification('🍽️ New KOT received', { body: `${tenant.name}: ${newCount} new ticket(s) in kitchen` }); } catch {}
+    }
+    prevNew.current = newCount;
+  }, [newCount, soundOn, tenant.name]);
   return (
-    <div><h1 className="text-2xl font-black">Kitchen Display — KOT</h1><p className="text-slate-500">Tap a ticket to move it forward. Made for a tablet near the stove.</p>
+    <div><div className="flex flex-wrap items-center justify-between gap-2"><div><h1 className="text-2xl font-black">Kitchen Display — KOT</h1><p className="text-slate-500">Tap a ticket to move it forward. Made for a tablet near the stove. New online-menu orders appear here automatically (with sound).</p></div>
+      <div className="flex gap-2"><button onClick={() => setSoundOn(v => !v)} className={`chip ${soundOn ? 'bg-green-100 text-leaf' : 'bg-cream'}`}>{soundOn ? '🔔 Sound ON' : '🔕 Sound OFF'}</button>
+      <button onClick={async () => { try { const r = await Notification.requestPermission(); if (r === 'granted') new Notification('RasoiCloud Kitchen', { body: 'Alerts enabled — you will be notified for new KOTs.' }); } catch {} }} className="chip bg-brand-light text-brand">Enable Notifications</button></div></div>
       <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">{cols.map(([s, label]) => (
         <div key={s}><h3 className="mb-2 font-black">{label}</h3><div className="space-y-2">
           {db.orders.filter(o => o.tenant_id === tenant.id && o.kot_status === s && o.status !== 'cancelled').slice().reverse().map(o => (

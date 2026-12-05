@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 import { useStore } from '@/lib/store';
 import { inr, fmtDate } from '@/lib/utils';
 import { hasFeature } from '@/lib/ui';
-import { ChefHat, LayoutDashboard, Receipt, ClipboardList, MonitorSmartphone, Armchair, UtensilsCrossed, Boxes, Users, BarChart3, CreditCard, Settings, LogOut, Lock, ShieldAlert, UserCog } from 'lucide-react';
+import { ChefHat, LayoutDashboard, Receipt, ClipboardList, MonitorSmartphone, Armchair, UtensilsCrossed, Boxes, Users, BarChart3, CreditCard, Settings, LogOut, Lock, ShieldAlert, UserCog, CalendarCheck2, X } from 'lucide-react';
 import type { StaffRole } from '@/lib/types';
 const NAV = [
   ['Overview', '/dashboard', LayoutDashboard, null],
@@ -17,6 +17,7 @@ const NAV = [
   ['Inventory', '/dashboard/inventory', Boxes, 'Inventory'],
   ['Customers & CRM', '/dashboard/customers', Users, 'WhatsApp CRM'],
   ['Reports', '/dashboard/reports', BarChart3, 'POS Billing'],
+  ['Day Closing', '/dashboard/day-close', CalendarCheck2, 'POS Billing'],
   ['Subscription', '/dashboard/billing', CreditCard, null],
   ['Staff & Roles', '/dashboard/staff', UserCog, '__staff__'],
   ['Settings', '/dashboard/settings', Settings, null],
@@ -31,13 +32,14 @@ const ROLE_ACCESS: Record<string, StaffRole[]> = {
   '/dashboard/inventory': ['owner', 'manager'],
   '/dashboard/customers': ['owner', 'manager', 'cashier'],
   '/dashboard/reports': ['owner', 'manager'],
+  '/dashboard/day-close': ['owner', 'manager', 'cashier'],
   '/dashboard/billing': ['owner', 'manager'],
   '/dashboard/staff': ['owner', 'manager'],
   '/dashboard/settings': ['owner', 'manager'],
 };
 const ROLE_HOME: Record<string, string> = { kitchen: '/dashboard/kitchen', cashier: '/dashboard/pos' };
 export default function DashLayout({ children }: { children: React.ReactNode }) {
-  const { ready, session, tenant, plan, logout, pendingSync } = useStore();
+  const { ready, session, tenant, plan, logout, pendingSync, lastNewOrder, clearNewOrder } = useStore();
   const router = useRouter(); const path = usePathname();
   useEffect(() => { if (ready && !session) router.replace('/login'); }, [ready, session, router]);
   const staffRole = (session?.staffRole || 'owner') as StaffRole;
@@ -72,6 +74,7 @@ export default function DashLayout({ children }: { children: React.ReactNode }) 
             <button aria-label="Logout" onClick={() => { logout(); router.push('/login'); }} className="grid h-10 w-10 place-items-center rounded-full bg-cream text-red-500"><LogOut size={18} /></button>
           </span>
         </header>
+        {lastNewOrder && <div className="no-print sticky top-[52px] z-30 flex items-center justify-between gap-2 bg-brand px-4 py-2.5 text-sm font-bold text-white lg:top-0"><span>🔔 New order {lastNewOrder.order_no} ({lastNewOrder.order_type.replace('_', ' ')}) — {inr(lastNewOrder.total)} from {lastNewOrder.customer_name || 'customer'}</span><span className="flex gap-2"><Link href="/dashboard/kitchen" onClick={clearNewOrder} className="rounded-full bg-white px-3 py-1 text-xs font-black text-brand">Open Kitchen</Link><button aria-label="Dismiss" onClick={clearNewOrder}><X size={16} /></button></span></div>}
         {tenant.status === 'suspended' && <div className="no-print flex items-center gap-2 bg-red-600 px-4 py-2.5 text-sm font-bold text-white"><ShieldAlert size={16} /> Account suspended — please contact support / pay your subscription.</div>}
         {tenant.subscription_end && new Date(tenant.subscription_end) < new Date(Date.now() + 7 * 864e5) && tenant.status !== 'suspended' && <div className="no-print bg-amber-100 px-4 py-2 text-sm font-semibold text-amber-800">Subscription ends {fmtDate(tenant.subscription_end)} — <Link href="/dashboard/billing" className="underline">renew now</Link></div>}
         <main className={path.startsWith('/dashboard/pos') ? 'mx-auto w-full max-w-[1600px] px-2.5 py-3 sm:px-3' : 'mx-auto max-w-7xl p-3 sm:p-4 md:p-5'}>

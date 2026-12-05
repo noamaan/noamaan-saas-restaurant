@@ -12,4 +12,4 @@ input, select, textarea { font-size: 16px !important; }
 .no-scrollbar::-webkit-scrollbar { display: none; } .no-scrollbar { scrollbar-width: none; }
 .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 @supports (height: 100dvh) { .min-h-screen { min-height: 100dvh; } }
-@media print { .no-print { display: none !important; } body { background: #fff; } }
+@media print { .no-print { display: none !important; } body { background: #fff; } body * { visibility: hidden; } .print-receipt, .print-receipt * { visibility: visible; } .print-receipt { position: absolute !important; top: 0; left: 0; width: 100%; box-shadow: none !important; } }

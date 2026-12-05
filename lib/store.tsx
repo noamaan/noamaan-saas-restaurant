@@ -2,8 +2,8 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { DB, Session, Tenant, Order, Plan, PaymentSubmission } from './types';
 import { seedDB, sampleMenuFor } from './seed';
-import { uid, slugify, hashPassword, verifyPassword, deepClone } from './utils';
-import { fetchPlans, fetchPlatformUpi, syncOrder, syncTenant, syncPayment, upsertPlanToSupabase, deletePlanFromSupabase, supabaseSignUp, supabaseSignIn, supabaseConfigured } from './supabase';
+import { uid, slugify, hashPassword, verifyPassword, deepClone, playBeep } from './utils';
+import { fetchPlans, fetchPlatformUpi, fetchOrders, subscribeOrders, syncOrder, syncTenant, syncPayment, upsertPlanToSupabase, deletePlanFromSupabase, supabaseSignUp, supabaseSignIn, supabaseConfigured } from './supabase';
 
 const DB_KEY = 'rasoicloud-db-v3';
 const SES_KEY = 'rasoicloud-session-v3';
@@ -13,6 +13,9 @@ interface Ctx {
   register: (d: { name: string; email: string; password: string; business: string; category: 'stall' | 'cafe' | 'restaurant'; city: string; phone: string; gstin: string; upiId: string; planId: string }) => Promise<string | null>;
   logout: () => void; update: (fn: (db: DB) => DB, activity?: string) => void;
   syncPendingOrders: () => Promise<number>; pendingSync: number; lastSyncMsg: string;
+  lastNewOrder: Order | null; clearNewOrder: () => void;
+  applyLocalPasswordReset: (email: string, newPassword: string) => Promise<boolean>;
+  syncFromServer: () => Promise<number>;
   approvePayment: (p: PaymentSubmission) => void; rejectPayment: (p: PaymentSubmission, note: string) => void;
   savePlan: (p: Plan) => void; deletePlan: (id: string) => void;
 }
@@ -24,10 +27,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [lastSyncMsg, setLastSyncMsg] = useState('');
+  const [lastNewOrder, setLastNewOrder] = useState<Order | null>(null);
+  const knownOrderIds = useRef<Set<string> | null>(null);
   const dbRef = useRef(db); dbRef.current = db;
 
   useEffect(() => {
-    try { const raw = localStorage.getItem(DB_KEY); if (raw) { const parsed = JSON.parse(raw); if (parsed && parsed.plans) setDb({ ...seedDB(), ...parsed }); } } catch {}
+    try { const raw = localStorage.getItem(DB_KEY); if (raw) { const parsed = JSON.parse(raw); if (parsed && parsed.plans) { const base = seedDB(); const merged: DB = { ...base, ...parsed }; (Object.keys(base) as (keyof DB)[]).forEach(k => { if (!Array.isArray((merged as any)[k]) && Array.isArray((base as any)[k])) (merged as any)[k] = (base as any)[k]; }); setDb(merged); } } } catch {}
     try { const s = localStorage.getItem(SES_KEY); if (s) setSession(JSON.parse(s)); } catch {}
     setReady(true);
     // Live plans/settings from Supabase (dynamic pricing — no redeploy needed)
@@ -46,7 +51,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const plan = tenant ? db.plans.find(p => p.id === tenant.plan_id) : undefined;
   const pendingSync = useMemo(() => db.orders.filter(o => !o.synced).length, [db.orders]);
 
-  const log = (d: DB, actor: string, action: string, detail = '', tenant_id?: string) => { d.activity = [{ id: uid(), actor, action, detail, tenant_id, created_at: new Date().toISOString() }, ...d.activity].slice(0, 200); };
+  const log = (d: DB, actor: string, action: string, detail = '', tenant_id?: string) => { d.activity = [{ id: uid(), actor, action, detail, tenant_id: tenant_id || session?.tenantId, created_at: new Date().toISOString() }, ...(d.activity || [])].slice(0, 300); };
 
   const update = (fn: (db: DB) => DB, activity?: string) => setDb(prev => { const next = fn(deepClone(prev)); if (activity) log(next, session?.email || 'system', activity); return next; });
 
@@ -70,6 +75,51 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => { window.removeEventListener('online', onOnline); clearInterval(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Phase 3: pull orders from Supabase (other devices / online menu) + realtime
+  const mergeRemoteOrders = (remote: Order[]) => {
+    if (!remote.length) return 0;
+    let added = 0; let firstNew: Order | null = null;
+    setDb(prev => {
+      const byClient = new Map(prev.orders.map(o => [o.client_id, o]));
+      const nextOrders = [...prev.orders]; let changed = false;
+      remote.forEach(ro => {
+        const ex = byClient.get(ro.client_id);
+        if (!ex) { nextOrders.push(ro); byClient.set(ro.client_id, ro); changed = true; added++; if (!firstNew) firstNew = ro; }
+        else if (ex.synced && (ex.kot_status !== ro.kot_status || ex.status !== ro.status || ex.total !== ro.total)) { const idx = nextOrders.findIndex(x => x.client_id === ro.client_id); if (idx >= 0) nextOrders[idx] = { ...ex, kot_status: ro.kot_status, status: ro.status, total: ro.total, void_reason: ro.void_reason, voided_by: ro.voided_by, voided_at: ro.voided_at }; changed = true; }
+      });
+      return changed ? { ...prev, orders: nextOrders } : prev;
+    });
+    if (added && knownOrderIds.current) { playBeep(2); if (firstNew) setLastNewOrder(firstNew); setLastSyncMsg(`New order ${(firstNew as Order | null)?.order_no || ''} received from another device / online menu`); }
+    return added;
+  };
+  const syncFromServer = async (): Promise<number> => {
+    const tid = session?.tenantId || dbRef.current.tenants[0]?.id; if (!tid) return 0;
+    const remote = await fetchOrders(tid); if (!remote) return 0;
+    if (!knownOrderIds.current) knownOrderIds.current = new Set(dbRef.current.orders.map(o => o.client_id));
+    const n = mergeRemoteOrders(remote);
+    remote.forEach(o => knownOrderIds.current?.add(o.client_id));
+    return n;
+  };
+  useEffect(() => {
+    if (!session?.tenantId || !supabaseConfigured()) return;
+    if (!knownOrderIds.current) knownOrderIds.current = new Set(dbRef.current.orders.map(o => o.client_id));
+    let alive = true;
+    syncFromServer();
+    const unsub = subscribeOrders(session.tenantId, (ro) => { const isNew = !knownOrderIds.current?.has(ro.client_id); mergeRemoteOrders([ro]); if (isNew) knownOrderIds.current?.add(ro.client_id); });
+    const t = setInterval(() => { if (alive && navigator.onLine) syncFromServer(); }, 15000);
+    const onFocus = () => { if (navigator.onLine) syncFromServer(); };
+    window.addEventListener('focus', onFocus);
+    return () => { alive = false; clearInterval(t); window.removeEventListener('focus', onFocus); unsub?.(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.tenantId]);
+
+  const applyLocalPasswordReset = async (email: string, newPassword: string): Promise<boolean> => {
+    const e = email.trim().toLowerCase(); const hashed = await hashPassword(newPassword); let ok = false;
+    setDb(prev => { const next = deepClone(prev); next.users.forEach(u => { if (u.email.toLowerCase() === e) { u.password = hashed; ok = true; } }); return next; });
+    return ok;
+  };
+  const clearNewOrder = () => setLastNewOrder(null);
 
   const login = async (email: string, password: string): Promise<string | null> => {
     const e = email.trim().toLowerCase();
@@ -117,5 +167,5 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const savePlan = (pl: Plan) => { setDb(prev => { const plans = prev.plans.some(x => x.id === pl.id) ? prev.plans.map(x => x.id === pl.id ? pl : x) : [...prev.plans, pl]; return { ...prev, plans }; }); upsertPlanToSupabase(pl); };
   const deletePlan = (id: string) => { setDb(prev => ({ ...prev, plans: prev.plans.filter(x => x.id !== id) })); deletePlanFromSupabase(id); };
 
-  return <StoreCtx.Provider value={{ db, ready, session, tenant, plan, login, register, logout, update, syncPendingOrders, pendingSync, lastSyncMsg, approvePayment, rejectPayment, savePlan, deletePlan }}>{children}</StoreCtx.Provider>;
+  return <StoreCtx.Provider value={{ db, ready, session, tenant, plan, login, register, logout, update, syncPendingOrders, pendingSync, lastSyncMsg, lastNewOrder, clearNewOrder, applyLocalPasswordReset, syncFromServer, approvePayment, rejectPayment, savePlan, deletePlan }}>{children}</StoreCtx.Provider>;
 }

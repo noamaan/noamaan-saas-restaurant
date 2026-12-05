@@ -2,12 +2,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { useStore } from '@/lib/store';
-import { inr, inr2, uid, gstCalc, upiString , deepClone } from '@/lib/utils';
-import type { Order, OrderItem } from '@/lib/types';
+import { inr, inr2, uid, gstCalc, upiString , deepClone, applyRecipe, verifyPassword } from '@/lib/utils';
+import type { KhataTxn, Order, OrderItem } from '@/lib/types';
+import { waSend, waTemplates, waLink } from '@/lib/whatsapp';
+import { syncKhata } from '@/lib/supabase';
 import { Plus, Minus, Trash2, Printer, QrCode, CheckCircle2, WifiOff } from 'lucide-react';
 
+async function printBluetooth(text: string): Promise<string> {
+  const nav: any = typeof navigator !== 'undefined' ? navigator : {};
+  if (!nav.bluetooth) return 'Bluetooth printing needs Chrome on Android/Windows (Web Bluetooth). Please use the Print button on this device, or a browser-print thermal printer.';
+  try {
+    const device = await nav.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: ['000018f0-0000-1000-8000-00805f9b34fb', '0000fee7-0000-1000-8000-00805f9b34fb', '49535343-fe7d-4ae5-8fa9-9fafd205e455'] });
+    const server = await device.gatt.connect();
+    const uuids = ['49535343-fe7d-4ae5-8fa9-9fafd205e455', '49535343-1e4d-4bd9-ba61-23c647249616', '0000fee7-0000-1000-8000-00805f9b34fb', '000018f0-0000-1000-8000-00805f9b34fb'];
+    let wrote = false;
+    for (const u of uuids) { try { const svc = await server.getPrimaryService(u); const chars = await svc.getCharacteristics(); for (const c of chars) { if (c.properties?.write || c.properties?.writeWithoutResponse) { const data = new TextEncoder().encode(text + '\n\n'); await c.writeValue(data); wrote = true; break; } } } catch {} if (wrote) break; }
+    try { device.gatt.disconnect(); } catch {}
+    return wrote ? 'Receipt sent to Bluetooth printer ✓' : 'Printer connected but no printable service found. Use Print (browser) for this model.';
+  } catch (e: any) { return 'Bluetooth print cancelled/unavailable: ' + (e?.message || 'unknown error'); }
+}
 export default function POS() {
-  const { db, tenant, update, syncPendingOrders, pendingSync } = useStore();
+  const { db, tenant, session, update, syncPendingOrders, pendingSync } = useStore();
   const [cart, setCart] = useState<OrderItem[]>([]);
   const [cat, setCat] = useState('All');
   const [orderType, setOrderType] = useState<'dine_in' | 'takeaway' | 'delivery'>('takeaway');
@@ -18,6 +33,7 @@ export default function POS() {
   const [receipt, setReceipt] = useState<Order | null>(null);
   const [qr, setQr] = useState(''); const [msg, setMsg] = useState('');
   const [online, setOnline] = useState(true);
+  const [showPin, setShowPin] = useState(false); const [pinEmail, setPinEmail] = useState(''); const [pinPw, setPinPw] = useState(''); const [pinErr, setPinErr] = useState(''); const [btMsg, setBtMsg] = useState('');
   useEffect(() => { const s = () => setOnline(true), o = () => setOnline(false); setOnline(navigator.onLine); window.addEventListener('online', s); window.addEventListener('offline', o); return () => { window.removeEventListener('online', s); window.removeEventListener('offline', o); }; }, []);
   useEffect(() => { try { const d = localStorage.getItem('pos-draft'); if (d) { const p = JSON.parse(d); setCart(p.cart || []); setCustName(p.custName || ''); setCustPhone(p.custPhone || ''); } } catch {} }, []);
   useEffect(() => { try { localStorage.setItem('pos-draft', JSON.stringify({ cart, custName, custPhone })); } catch {} }, [cart, custName, custPhone]);
@@ -27,30 +43,53 @@ export default function POS() {
   const tables = db.tables.filter(t => t.tenant_id === tenant.id);
   const calc = gstCalc(cart, discountPct);
   const foundCust = custPhone ? db.customers.find(c => c.tenant_id === tenant.id && c.phone === custPhone) : undefined;
-  const add = (p: any) => setCart(prev => { const ex = prev.find(i => i.name === p.name); return ex ? prev.map(i => i.name === p.name ? { ...i, qty: i.qty + 1 } : i) : [...prev, { name: p.name, price: p.price, qty: 1, gst_rate: p.gst_rate }]; });
+  const add = (p: any) => setCart(prev => { const ex = prev.find(i => (i.product_id && i.product_id === p.id) || i.name === p.name); return ex ? prev.map(i => i === ex ? { ...i, qty: i.qty + 1 } : i) : [...prev, { name: p.name, price: p.price, qty: 1, gst_rate: p.gst_rate, product_id: p.id }]; });
   const applyCoupon = () => { const c = db.coupons.find(x => x.tenant_id === tenant.id && x.code.toUpperCase() === coupon.trim().toUpperCase() && x.active); if (!c) { setMsg('Invalid or inactive coupon'); return; } setDiscountPct(c.discount_pct); setMsg(`Coupon applied: ${c.discount_pct}% off`); };
 
-  const place = async () => {
+  const place = async (approved = false) => {
     if (!cart.length) return;
+    const discLimit = tenant.discount_limit_pct ?? 20;
+    if (discountPct > discLimit && !approved) { setShowPin(true); setPinErr(`Discount ${discountPct}% is above your ${discLimit}% limit — a manager PIN is required.`); return; }
+    if (payMethod === 'credit' && !custPhone.trim()) { setMsg('Khata (credit) billing needs the customer phone number — enter it above the bill.'); return; }
     const orderNo = 'BILL-' + String(db.orders.filter(o => o.tenant_id === tenant.id).length + 1).padStart(4, '0');
-    const order: Order = { id: uid(), client_id: uid(), tenant_id: tenant.id, order_no: orderNo, order_type: orderType, table_label: orderType === 'dine_in' ? table : '', customer_name: custName, customer_phone: custPhone, items: cart, subtotal: calc.subtotal, discount: calc.discount, discount_pct: discountPct, gst_amount: calc.gst, total: calc.total, payment_method: payMethod, status: 'paid', kot_status: orderType === 'delivery' ? 'new' : 'new', synced: false, sync_target: '', created_at: new Date().toISOString() };
+    const order: Order = { id: uid(), client_id: uid(), tenant_id: tenant.id, order_no: orderNo, order_type: orderType, table_label: orderType === 'dine_in' ? table : '', customer_name: custName, customer_phone: custPhone, items: cart, subtotal: calc.subtotal, discount: calc.discount, discount_pct: discountPct, gst_amount: calc.gst, total: calc.total, payment_method: payMethod, created_by: session?.email || '', status: 'paid', kot_status: orderType === 'delivery' ? 'new' : 'new', synced: false, sync_target: '', created_at: new Date().toISOString() };
+    const khataHolder: { txn?: KhataTxn } = {};
+    const lowStock: string[] = [];
     update(prev => {
       const d = deepClone(prev); d.orders.push(order);
       if (orderType === 'dine_in') { const t = d.tables.find(x => x.tenant_id === tenant.id && x.label === table); if (t) t.status = 'occupied'; }
+      let custId = '';
       if (custPhone) {
         const points = Math.floor(calc.total / 10);
         const ex = d.customers.find(c => c.tenant_id === tenant.id && c.phone === custPhone);
-        if (ex) { ex.total_spent += calc.total; ex.visits += 1; ex.loyalty_points += points; if (custName) ex.name = custName; }
-        else d.customers.push({ id: uid(), tenant_id: tenant.id, name: custName || 'Walk-in customer', phone: custPhone, email: '', loyalty_points: points, total_spent: calc.total, visits: 1, referral_code: 'SPICE' + Math.floor(100 + Math.random() * 900), referred_by: '' });
+        if (ex) { custId = ex.id; ex.total_spent += calc.total; ex.visits += 1; ex.loyalty_points += points; if (custName) ex.name = custName; }
+        else { custId = uid(); d.customers.push({ id: custId, tenant_id: tenant.id, name: custName || 'Walk-in customer', phone: custPhone, email: '', loyalty_points: points, total_spent: calc.total, visits: 1, referral_code: 'SPICE' + Math.floor(100 + Math.random() * 900), referred_by: '', credit_balance: 0, gstin: '' }); }
+        if (payMethod === 'credit') {
+          const cust = d.customers.find(c => c.id === custId); if (cust) cust.credit_balance = Math.round(((cust.credit_balance || 0) + calc.total) * 100) / 100;
+          const txn: KhataTxn = { id: uid(), tenant_id: tenant.id, customer_ref: custId, customer_name: custName || cust?.name || 'Customer', phone: custPhone, type: 'credit', amount: calc.total, order_no: orderNo, note: 'Khata bill ' + orderNo, created_by: session?.email || '', created_at: new Date().toISOString() };
+          (d.khata = d.khata || []).push(txn); khataHolder.txn = txn;
+        }
       }
+      lowStock.push(...applyRecipe(d, tenant.id, cart, 1));
       return d;
-    }, `bill_created ${orderNo} ${inr(calc.total)} (${orderType})`);
+    }, `bill_created ${orderNo} ${inr(calc.total)} (${orderType}${payMethod === 'credit' ? ', khata' : ''}${discountPct > (tenant.discount_limit_pct ?? 20) ? ', discount manager-approved' : ''})`);
     setReceipt(order); setCart([]); setDiscountPct(0); setCoupon(''); setCustName(''); setCustPhone('');
     try { localStorage.removeItem('pos-draft'); } catch {}
+    if (khataHolder.txn) syncKhata(khataHolder.txn);
+    if (custPhone) { const pts = payMethod === 'credit' ? 0 : Math.floor(calc.total / 10); waSend(custPhone, payMethod === 'credit' ? `Namaste ${custName || 'ji'}! 🙏 Bill ${orderNo} from ${tenant.name} — ₹${calc.total.toFixed(2)} added to your Khata. Please pay when convenient. Dhanyavaad!` : waTemplates.receipt(tenant.name, orderNo, calc.total, pts)).catch(() => {}); }
+    if (lowStock.length && tenant.phone) waSend(tenant.phone, waTemplates.lowStock(tenant.name, Array.from(new Set(lowStock)))).catch(() => {});
     setTimeout(async () => { const n = await syncPendingOrders(); setMsg(n ? `Bill ${orderNo} synced to server ✓` : (navigator.onLine ? `Bill ${orderNo} saved — will sync shortly` : `Offline: Bill ${orderNo} saved on device, will sync automatically. Not yet marked synced.`)); }, 400);
     if (payMethod === 'upi' && tenant.upi_id) QRCode.toDataURL(upiString(tenant.upi_id, tenant.name, calc.total, orderNo), { width: 220 }).then(setQr).catch(() => {});
   };
 
+  const verifyManager = async () => {
+    const e = pinEmail.trim().toLowerCase();
+    const mgr = db.users.find(u => u.email.toLowerCase() === e && u.tenantId === tenant.id && (u.staffRole === 'owner' || u.staffRole === 'manager'));
+    if (!mgr) { setPinErr('No owner/manager found with that email for this business.'); return; }
+    if (!(await verifyPassword(mgr.password, pinPw))) { setPinErr('Incorrect manager password/PIN.'); return; }
+    setShowPin(false); setPinPw(''); setPinErr(''); place(true);
+  };
+  const receiptText = receipt ? [tenant.name, tenant.address || tenant.city, tenant.fssai_no ? 'FSSAI ' + tenant.fssai_no : '', tenant.gstin ? 'GSTIN ' + tenant.gstin : '', receipt.order_no + ' ' + receipt.order_type, ...receipt.items.map(i => `${i.name} x${i.qty}  ${inr2(i.price * i.qty)}`), 'Total (' + receipt.payment_method.toUpperCase() + ') ' + inr2(receipt.total), 'Thank you! Visit again'].filter(Boolean).join('\n') : '';
   return (
     <div className="pb-28 lg:pb-2">
       <div className="flex flex-wrap items-center gap-2"><h1 className="text-lg font-black md:text-xl">POS Billing</h1>
@@ -81,7 +120,7 @@ export default function POS() {
             <input className="input" placeholder="Customer name" value={custName} onChange={e => setCustName(e.target.value)} />
             <input className="input" placeholder="Phone (loyalty)" value={custPhone} onChange={e => setCustPhone(e.target.value)} />
           </div>
-          {foundCust && <p className="mt-1 text-xs font-bold text-leaf">⭐ {foundCust.name} · {foundCust.loyalty_points} pts · {foundCust.visits} visits</p>}
+          {foundCust && <p className="mt-1 text-xs font-bold text-leaf">⭐ {foundCust.name} · {foundCust.loyalty_points} pts · {foundCust.visits} visits{(foundCust.credit_balance || 0) > 0 && <span className="text-red-600"> · Khata due {inr(foundCust.credit_balance || 0)}</span>}</p>}
           <div className="mt-2 max-h-44 space-y-1.5 overflow-y-auto pr-0.5 lg:max-h-52">
             {cart.map((i, idx) => <div key={idx} className="flex items-center gap-1.5 text-[13px]"><span className="min-w-0 flex-1 truncate font-semibold">{i.name}</span><span className="hidden text-slate-400 min-[420px]:inline">{inr(i.price)}</span>
               <button aria-label="Decrease" onClick={() => setCart(cart.map((x, j) => j === idx ? { ...x, qty: Math.max(0, x.qty - 1) } : x).filter(x => x.qty > 0))} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-cream active:scale-95"><Minus size={14} /></button><b className="w-5 text-center">{i.qty}</b>
@@ -97,8 +136,8 @@ export default function POS() {
             <div className="flex justify-between text-slate-500"><span>{tenant.same_state_gst === false ? 'IGST' : 'CGST 50% + SGST 50%'}</span><span>{inr2(calc.gst)}</span></div>
             <div className="flex justify-between pt-0.5 text-base font-black"><span>Total</span><span className="text-brand">{inr2(calc.total)}</span></div>
           </div>
-          <div className="mt-2 grid grid-cols-3 gap-1 text-[11px] font-bold">{['cash', 'upi', 'card'].map(m => <button key={m} onClick={() => setPayMethod(m)} className={`rounded-lg border py-1.5 capitalize ${payMethod === m ? 'border-brand bg-brand-light text-brand' : ''}`}>{m}</button>)}</div>
-          <button disabled={!cart.length} onClick={place} className="btn-primary mt-2.5 w-full !py-2.5 text-sm disabled:opacity-40">{online ? <CheckCircle2 size={18} /> : <WifiOff size={18} />} {online ? 'Place Order & Print Bill' : 'Save Offline Bill'}</button>
+          <div className="mt-2 grid grid-cols-4 gap-1 text-[11px] font-bold">{['cash', 'upi', 'card', 'credit'].map(m => <button key={m} onClick={() => setPayMethod(m)} className={`rounded-lg border py-1.5 ${payMethod === m ? 'border-brand bg-brand-light text-brand' : ''}`}>{m === 'credit' ? 'Khata' : m}</button>)}</div>
+          <button disabled={!cart.length} onClick={() => place(false)} className="btn-primary mt-2.5 w-full !py-2.5 text-sm disabled:opacity-40">{online ? <CheckCircle2 size={18} /> : <WifiOff size={18} />} {online ? 'Place Order & Print Bill' : 'Save Offline Bill'}</button>
           <p className="mt-2 text-center text-[11px] text-slate-400">Offline bills keep a unique ID — syncing can never create a duplicate.</p>
         </div>
       </div>
@@ -113,10 +152,22 @@ export default function POS() {
           <button onClick={() => document.getElementById('pos-cart')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="btn-primary shrink-0 !px-4 !py-2 !text-xs" style={{ minHeight: 38 }}>View Bill 🧾</button>
         </div>
       )}
+      {showPin && (
+        <div className="fixed inset-0 z-[60] grid place-items-center bg-black/60 p-4" onClick={() => setShowPin(false)}>
+          <div className="card w-full max-w-sm shadow-soft" onClick={e => e.stopPropagation()}>
+            <h3 className="font-black">🔐 Manager Approval Required</h3>
+            <p className="mt-1 text-sm text-slate-500">Discount above {tenant.discount_limit_pct ?? 20}% needs an owner/manager password. This approval is recorded in the activity log.</p>
+            <input className="input mt-3" placeholder="Manager email" value={pinEmail} onChange={e => setPinEmail(e.target.value)} />
+            <input className="input mt-2" type="password" placeholder="Manager password / PIN" value={pinPw} onChange={e => setPinPw(e.target.value)} />
+            {pinErr && <p className="mt-2 rounded-lg bg-red-50 p-2 text-xs font-semibold text-red-600">{pinErr}</p>}
+            <div className="mt-3 flex gap-2"><button onClick={verifyManager} className="btn-primary flex-1">Approve & Bill</button><button onClick={() => setShowPin(false)} className="btn-ghost">Cancel</button></div>
+          </div>
+        </div>
+      )}
       {receipt && (
         <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/60 p-4" onClick={() => setReceipt(null)}>
-          <div className="card w-full max-w-sm shadow-soft" onClick={e => e.stopPropagation()}>
-            <div className="text-center"><h3 className="text-xl font-black">{tenant.name}</h3><p className="text-xs text-slate-500">{tenant.city} · GSTIN {tenant.gstin || '—'}</p><p className="text-xs font-bold">{receipt.order_no} · {receipt.order_type} {receipt.table_label}</p></div>
+          <div className="card print-receipt w-full max-w-sm shadow-soft" onClick={e => e.stopPropagation()}>
+            <div className="text-center">{tenant.logo_url && <img src={tenant.logo_url} alt="logo" className="mx-auto mb-1 h-14 w-14 rounded-xl object-cover" />}<h3 className="text-xl font-black">{tenant.name}</h3><p className="text-xs text-slate-500">{tenant.address || tenant.city} · {tenant.phone}</p>{tenant.fssai_no && <p className="text-[11px] text-slate-500">FSSAI No: {tenant.fssai_no}</p>}<p className="text-xs text-slate-500">GSTIN {tenant.gstin || '—'}</p><p className="text-xs font-bold">{receipt.order_no} · {receipt.order_type} {receipt.table_label}</p></div>
             <div className="mt-3 border-t border-dashed pt-3 text-sm">
               {receipt.items.map((i, k) => <div key={k} className="flex justify-between"><span>{i.name} × {i.qty}</span><span>{inr2(i.price * i.qty)}</span></div>)}
               <div className="mt-2 space-y-1 border-t border-dashed pt-2">
@@ -128,7 +179,8 @@ export default function POS() {
             </div>
             {payMethod === 'upi' && qr && <div className="mt-3 text-center"><img src={qr} alt="UPI QR" className="mx-auto h-44 w-44" /><p className="text-xs font-bold">Scan to pay {inr2(receipt.total)} · {tenant.upi_id}</p></div>}
             <p className="mt-2 text-center text-xs text-slate-400">{receipt.synced ? '✓ Synced to server' : '⏳ Saved on device — will sync when online'} · Thank you! Visit again 🙏</p>
-            <div className="mt-3 flex gap-2"><button onClick={() => window.print()} className="btn-primary flex-1"><Printer size={16} /> Print</button><button onClick={() => setReceipt(null)} className="btn-ghost flex-1">New Bill</button></div>
+            {btMsg && <p className="mt-2 rounded-lg bg-amber-50 p-2 text-center text-xs font-semibold text-amber-800">{btMsg}</p>}
+            <div className="mt-3 flex flex-wrap gap-2">{receipt.customer_phone && <a href={waLink(receipt.customer_phone, waTemplates.receipt(tenant.name, receipt.order_no, receipt.total, Math.floor(receipt.total / 10)))} target="_blank" className="btn-ghost flex-1 !py-2 text-xs">WhatsApp Receipt</a>}<button onClick={async () => setBtMsg(await printBluetooth(receiptText))} className="btn-ghost flex-1 !py-2 text-xs">Bluetooth Print</button><button onClick={() => window.print()} className="btn-primary flex-1"><Printer size={16} /> Print</button><button onClick={() => setReceipt(null)} className="btn-ghost flex-1">New Bill</button></div>
           </div>
         </div>
       )}

@@ -1,14 +1,17 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from '@/lib/store';
 import { uid, inr, deepClone } from '@/lib/utils';
 import { hasFeature, Locked } from '@/lib/ui';
-import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Plus, Trash2, Send } from 'lucide-react';
+import { waSend, waTemplates } from '@/lib/whatsapp';
 export default function Inventory() {
   const { db, tenant, plan, update } = useStore();
   const [item, setItem] = useState({ name: '', unit: 'kg', qty: '', reorder_level: '', supplier_name: '' });
   const [sup, setSup] = useState({ name: '', phone: '', email: '' });
   const [exp, setExp] = useState({ title: '', amount: '', category: 'Ingredients' });
+  const [alertMsg, setAlertMsg] = useState('');
+  const alertedRef = useRef(false);
   if (!tenant) return null;
   if (!hasFeature(plan?.features, 'Inventory')) return <Locked feature="Inventory" />;
   const mine = db.inventory.filter(i => i.tenant_id === tenant.id);
@@ -18,10 +21,19 @@ export default function Inventory() {
   const del = (id: string) => update(prev => { const d = deepClone(prev); d.inventory = d.inventory.filter(x => x.id !== id); return d; });
   const addSup = () => { if (!sup.name) return; update(prev => { const d = deepClone(prev); d.suppliers.push({ id: uid(), tenant_id: tenant.id, ...sup }); return d; }); setSup({ name: '', phone: '', email: '' }); };
   const addExp = () => { if (!exp.title || !exp.amount) return; update(prev => { const d = deepClone(prev); d.expenses.push({ id: uid(), tenant_id: tenant.id, title: exp.title, amount: Number(exp.amount), category: exp.category, created_at: new Date().toISOString() }); return d; }, 'expense_added'); setExp({ title: '', amount: '', category: 'Ingredients' }); };
+  useEffect(() => {
+    if (alertedRef.current || !low.length || !tenant.phone) return;
+    const key = 'lowstock-alert-' + tenant.id + '-' + new Date().toISOString().slice(0, 10);
+    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch {}
+    alertedRef.current = true;
+    waSend(tenant.phone, waTemplates.lowStock(tenant.name, low.map(i => `${i.name} (${i.qty} ${i.unit} left)`))).then(r => setAlertMsg('Owner WhatsApp low-stock alert: ' + r.detail)).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenant?.id, low.length]);
   const waFor = (i: any) => { const s = db.suppliers.find(x => x.tenant_id === tenant.id && x.name === i.supplier_name); const msg = encodeURIComponent(`Namaste ${i.supplier_name}, we need ${i.name} (running low at ${i.qty} ${i.unit}). Please deliver urgently. — ${tenant.name}`); return s?.phone ? `https://wa.me/91${s.phone.slice(-10)}?text=${msg}` : `https://wa.me/?text=${msg}`; };
   return (
     <div><h1 className="text-2xl font-black">Inventory, Suppliers & Expenses</h1>
-      {low.length > 0 && <div className="card mt-4 border-red-200 bg-red-50"><h3 className="flex items-center gap-2 font-black text-red-600"><AlertTriangle size={18} /> Low-stock alerts ({low.length})</h3>{low.map(i => <div key={i.id} className="mt-1 flex flex-wrap items-center gap-2 text-sm"><span><b>{i.name}</b> — {i.qty} {i.unit} left (reorder at {i.reorder_level})</span><a href={waFor(i)} target="_blank" className="chip bg-green-600 text-white">Order on WhatsApp</a></div>)}</div>}
+      {alertMsg && <p className="mt-3 rounded-xl bg-green-50 p-3 text-sm font-semibold text-green-700">{alertMsg}</p>}
+      {low.length > 0 && <div className="card mt-4 border-red-200 bg-red-50"><h3 className="flex items-center gap-2 font-black text-red-600"><AlertTriangle size={18} /> Low-stock alerts ({low.length})</h3><button onClick={async () => { if (tenant.phone) { const r = await waSend(tenant.phone, waTemplates.lowStock(tenant.name, low.map(i => `${i.name} (${i.qty} ${i.unit} left)`))); setAlertMsg('Owner alert sent: ' + r.detail); } }} className="btn-primary mt-2 !py-1.5 !text-xs"><Send size={13} /> Alert owner on WhatsApp now</button>{low.map(i => <div key={i.id} className="mt-1 flex flex-wrap items-center gap-2 text-sm"><span><b>{i.name}</b> — {i.qty} {i.unit} left (reorder at {i.reorder_level})</span><a href={waFor(i)} target="_blank" className="chip bg-green-600 text-white">Order on WhatsApp</a></div>)}</div>}
       <div className="card mt-4 grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
         <input className="input" placeholder="Ingredient" value={item.name} onChange={e => setItem({ ...item, name: e.target.value })} />
         <select className="input" value={item.unit} onChange={e => setItem({ ...item, unit: e.target.value })}>{['kg', 'g', 'L', 'pc', 'packets'].map(u => <option key={u}>{u}</option>)}</select>

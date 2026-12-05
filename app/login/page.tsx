@@ -29,7 +29,8 @@ export default function Login() {
             <button type="button" onClick={() => quick('demo@rasoicloud.in', 'Demo@1234')} className="btn-ghost w-full">⚡ Quick demo — Restaurant owner</button>
             <button type="button" onClick={() => quick('cashier@rasoicloud.in', 'Cashier@1234')} className="btn-ghost w-full">👤 Demo staff (Cashier)</button>
           </div>
-          <p className="mt-4 text-center text-sm text-slate-500">New business? <Link href="/register" className="font-bold text-brand">Start free trial</Link></p>
+          <p className="mt-3 text-center text-sm"><Link href="/forgot-password" className="font-bold text-brand">Forgot password?</Link></p>
+          <p className="mt-2 text-center text-sm text-slate-500">New business? <Link href="/register" className="font-bold text-brand">Start free trial</Link></p>
         </form>
       </div>
     </main>

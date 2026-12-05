@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useStore } from '@/lib/store';
-import { inr, uid, fmtDate , deepClone } from '@/lib/utils';
+import { inr, uid, fmtDate , deepClone, daysUntil } from '@/lib/utils';
+import { waSend, waTemplates } from '@/lib/whatsapp';
 import type { Plan } from '@/lib/types';
 import { syncTenant } from '@/lib/supabase';
 import { ShieldCheck, LogOut, Check, X, Plus, Trash2, IndianRupee, Building2, Clock, Activity } from 'lucide-react';
@@ -68,6 +69,7 @@ export default function SuperAdmin() {
               <select className="input !w-44" value={t.plan_id} onChange={e => tenantAction(t.id, { plan_id: e.target.value }, 'plan_changed ' + t.name)}>{db.plans.map(p => <option key={p.id} value={p.id}>{p.name} ({inr(p.monthly_price)}/mo)</option>)}</select>
               <button onClick={() => tenantAction(t.id, { status: 'active', subscription_end: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) }, 'activated ' + t.name)} className="btn-ghost !py-2 text-xs">Activate +30d</button>
               <button onClick={() => tenantAction(t.id, { subscription_end: new Date(new Date(t.subscription_end || Date.now()).getTime() + 30 * 864e5).toISOString().slice(0, 10) }, 'extended ' + t.name)} className="btn-ghost !py-2 text-xs">Extend +30d</button>
+              <button onClick={async () => { if (!t.phone) return; const r = await waSend(t.phone, waTemplates.expiryReminder(t.name, db.plans.find(x => x.id === t.plan_id)?.name || 'plan', daysUntil(t.subscription_end), fmtDate(t.subscription_end))); alert('Expiry reminder for ' + t.name + ': ' + r.detail); }} className="btn-ghost !py-2 text-xs">WhatsApp Expiry Reminder</button>
               {t.status !== 'suspended' ? <button onClick={() => tenantAction(t.id, { status: 'suspended' }, 'suspended ' + t.name)} className="btn-ghost !py-2 text-xs !text-red-600 !border-red-200">Suspend</button> : <button onClick={() => tenantAction(t.id, { status: 'active' }, 'unsuspended ' + t.name)} className="btn-primary !py-2 text-xs">Unsuspend</button>}
             </div>))}
         </div>}
