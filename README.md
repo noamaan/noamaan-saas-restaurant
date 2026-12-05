@@ -55,7 +55,13 @@ Import this repo in Vercel (framework Next.js), set env vars from `.env.example`
 **Before going live you must:** set `NEXT_PUBLIC_PLATFORM_UPI_ID` (or Super Admin → Plans → Platform UPI)
 to your real UPI ID, create your real Super Admin user, and point Supabase Auth Site URL to your domain.
 
-## WhatsApp in production
-Serverless Vercel cannot hold a persistent Baileys socket. Recommended: Meta WhatsApp Cloud API
-(set `WHATSAPP_PROVIDER=cloudapi`, `WHATSAPP_CLOUD_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`), or run the
-Baileys adapter (`lib/whatsapp.ts`) in a small persistent worker. The `wa.me` fallback always works.
+## WhatsApp via Baileys (how to connect your number)
+1. Run the worker (one per restaurant number, Node 18+, 24x7 on PC/VPS/Railway/Render):
+   `cd whatsapp-worker && npm install && cp .env.example .env && npm start`
+2. Scan the QR: phone WhatsApp → Linked devices → Link a device (or open worker `/qr`).
+3. Set in Vercel env: `WHATSAPP_PROVIDER=baileys`, `WHATSAPP_WORKER_URL=https://<worker>`,
+   `WHATSAPP_WORKER_SECRET=<same secret as worker .env>` — then redeploy.
+4. Dashboard → Customers & CRM shows live Baileys status; Send WhatsApp auto-sends.
+Full step-by-step (incl. ngrok quick test + PM2/volume hosting): `whatsapp-worker/README.md`.
+Baileys is unofficial — use a dedicated number, opt-in customers only. Official alternative:
+Meta Cloud API via `WHATSAPP_PROVIDER=cloudapi` (no worker needed).

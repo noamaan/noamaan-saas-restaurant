@@ -1,7 +1,7 @@
 // Modular WhatsApp provider.
 // - 'mock' (default): queues messages, returns a wa.me deep link (works everywhere).
-// - 'baileys': uses Baileys (MIT, WhiskeySockets/Baileys) — requires a long-running
-//   worker/QR pairing session; on Vercel serverless use the Cloud API instead.
+// - 'baileys': calls the standalone Baileys worker in whatsapp-worker/ (one persistent
+//   process per WhatsApp number; pair by QR). Set WHATSAPP_WORKER_URL + WHATSAPP_WORKER_SECRET.
 // - 'cloudapi': Meta WhatsApp Cloud API via fetch (recommended for production SaaS).
 export interface WhatsAppMessage { to: string; text: string; }
 export interface WhatsAppResult { ok: boolean; provider: string; queued: boolean; waLink: string; detail: string; }
@@ -15,12 +15,13 @@ export async function sendWhatsApp(msg: WhatsAppMessage, provider = 'mock'): Pro
     return { ok: res.ok, provider, queued: !res.ok, waLink: link, detail: res.ok ? 'Sent via WhatsApp Cloud API' : 'Cloud API failed — queued' };
   }
   if (provider === 'baileys') {
+    const workerUrl = process.env.WHATSAPP_WORKER_URL; const secret = process.env.WHATSAPP_WORKER_SECRET;
+    if (!workerUrl) return { ok: false, provider, queued: true, waLink: link, detail: 'Baileys worker URL not set (WHATSAPP_WORKER_URL). Run whatsapp-worker/ and set WHATSAPP_PROVIDER=baileys + WHATSAPP_WORKER_URL. Fallback wa.me link ready.' };
     try {
-      // @ts-ignore optional peer dependency — install `baileys` and run a persistent worker to enable
-      const baileys = await import(/* webpackIgnore: true */ 'baileys' as any);
-      void baileys;
-      return { ok: true, provider, queued: true, waLink: link, detail: 'Baileys worker must pair via QR (run a persistent Node worker, not serverless). Message queued.' };
-    } catch { return { ok: true, provider, queued: true, waLink: link, detail: 'Baileys not installed in this deployment — queued. Run: npm i baileys + worker. Fallback wa.me link ready.' }; }
+      const res = await fetch(workerUrl.replace(/\/$/, '') + '/send', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(secret ? { 'x-worker-secret': secret } : {}) }, body: JSON.stringify({ to: msg.to, text: msg.text }) });
+      const j: any = await res.json().catch(() => ({}));
+      return { ok: res.ok, provider, queued: !res.ok, waLink: link, detail: res.ok ? 'Sent via Baileys worker ✓' : (j.error || 'Baileys worker failed — queued, use wa.me link') };
+    } catch { return { ok: false, provider, queued: true, waLink: link, detail: 'Baileys worker unreachable — check WHATSAPP_WORKER_URL and that the worker is running. Fallback wa.me link ready.' }; }
   }
   return { ok: true, provider: 'mock', queued: true, waLink: link, detail: 'Queued (mock provider). Use the wa.me link to send instantly.' };
 }
