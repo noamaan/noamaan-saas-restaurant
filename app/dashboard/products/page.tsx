@@ -1,16 +1,16 @@
 'use client';
 import { useState } from 'react';
 import { useStore } from '@/lib/store';
-import { inr, uid } from '@/lib/utils';
+import { inr, uid, deepClone } from '@/lib/utils';
 import { Trash2, Plus } from 'lucide-react';
 export default function Products() {
   const { db, tenant, update } = useStore();
   const [f, setF] = useState({ name: '', category: 'Main Course', price: '', gst_rate: '5', veg: true });
   if (!tenant) return null;
   const mine = db.products.filter(p => p.tenant_id === tenant.id);
-  const add = () => { if (!f.name || !f.price) return; update(prev => { const d = structuredClone(prev); d.products.push({ id: uid(), tenant_id: tenant.id, name: f.name, category: f.category, price: Number(f.price), gst_rate: Number(f.gst_rate) || 5, veg: f.veg, available: true, description: '' }); return d; }, 'product_added ' + f.name); setF({ ...f, name: '', price: '' }); };
-  const toggle = (id: string) => update(prev => { const d = structuredClone(prev); const p = d.products.find(x => x.id === id); if (p) p.available = !p.available; return d; });
-  const del = (id: string) => update(prev => { const d = structuredClone(prev); d.products = d.products.filter(x => x.id !== id); return d; });
+  const add = () => { if (!f.name || !f.price) return; update(prev => { const d = deepClone(prev); d.products.push({ id: uid(), tenant_id: tenant.id, name: f.name, category: f.category, price: Number(f.price), gst_rate: Number(f.gst_rate) || 5, veg: f.veg, available: true, description: '' }); return d; }, 'product_added ' + f.name); setF({ ...f, name: '', price: '' }); };
+  const toggle = (id: string) => update(prev => { const d = deepClone(prev); const p = d.products.find(x => x.id === id); if (p) p.available = !p.available; return d; });
+  const del = (id: string) => update(prev => { const d = deepClone(prev); d.products = d.products.filter(x => x.id !== id); return d; });
   return (
     <div><h1 className="text-2xl font-black">Menu / Products</h1><p className="text-slate-500">{mine.length} items · also shown on your public digital menu</p>
       <div className="card mt-4 grid gap-2 sm:grid-cols-[2fr_1fr_1fr_1fr_auto_auto]">

@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { deepClone } from '@/lib/utils';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useStore } from '@/lib/store';
 export default function Settings() {
@@ -7,9 +8,8 @@ export default function Settings() {
   const [f, setF] = useState({ name: '', city: '', phone: '', gstin: '', upi_id: '', same_state_gst: true });
   const [msg, setMsg] = useState('');
   if (!tenant) return null;
-  const init = () => setF({ name: tenant.name, city: tenant.city, phone: tenant.phone, gstin: tenant.gstin, upi_id: tenant.upi_id, same_state_gst: tenant.same_state_gst !== false });
-  const [ready, setReady] = useState(false); if (!ready) { init(); setReady(true); }
-  const save = () => { update(prev => { const d = structuredClone(prev); const t = d.tenants.find(x => x.id === tenant.id); if (t) Object.assign(t, f); return d; }, 'settings_updated'); setMsg('Saved ✓ Changes apply instantly to bills & receipts.'); };
+  useEffect(() => { if (tenant) setF({ name: tenant.name, city: tenant.city, phone: tenant.phone, gstin: tenant.gstin, upi_id: tenant.upi_id, same_state_gst: tenant.same_state_gst !== false }); }, [tenant?.id]); // eslint-disable-line
+  const save = () => { update(prev => { const d = deepClone(prev); const t = d.tenants.find(x => x.id === tenant.id); if (t) Object.assign(t, f); return d; }, 'settings_updated'); setMsg('Saved ✓ Changes apply instantly to bills & receipts.'); };
   return (
     <div className="mx-auto max-w-2xl"><h1 className="text-2xl font-black">Business Settings</h1>
       <div className="card mt-4 grid gap-3 shadow-soft sm:grid-cols-2">

@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useStore } from '@/lib/store';
-import { inr, uid, gstCalc } from '@/lib/utils';
+import { inr, uid, gstCalc, deepClone } from '@/lib/utils';
 import { Plus, Minus, ShoppingBag, CheckCircle2 } from 'lucide-react';
 export default function PublicMenu() {
   const slug = useParams().slug as string;
@@ -18,7 +18,7 @@ export default function PublicMenu() {
   const place = () => {
     if (!cartItems.length) return;
     const no = 'ORD-' + String(db.orders.filter(o => o.tenant_id === tenant.id).length + 1).padStart(4, '0');
-    update(prev => { const d = structuredClone(prev); d.orders.push({ id: uid(), client_id: uid(), tenant_id: tenant.id, order_no: no, order_type: 'takeaway', table_label: '', customer_name: name, customer_phone: phone, items: cartItems, subtotal: calc.subtotal, discount: 0, discount_pct: 0, gst_amount: calc.gst, total: calc.total, payment_method: 'upi', status: 'open', kot_status: 'new', synced: false, sync_target: '', created_at: new Date().toISOString() }); return d; });
+    update(prev => { const d = deepClone(prev); d.orders.push({ id: uid(), client_id: uid(), tenant_id: tenant.id, order_no: no, order_type: 'takeaway', table_label: '', customer_name: name, customer_phone: phone, items: cartItems, subtotal: calc.subtotal, discount: 0, discount_pct: 0, gst_amount: calc.gst, total: calc.total, payment_method: 'upi', status: 'open', kot_status: 'new', synced: false, sync_target: '', created_at: new Date().toISOString() }); return d; });
     setPlaced(no); setCart({}); setTimeout(() => syncPendingOrders(), 400);
   };
   return (

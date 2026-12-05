@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useStore } from '@/lib/store';
-import { inr, fmtDate } from '@/lib/utils';
+import { inr, fmtDate, deepClone } from '@/lib/utils';
 import { hasFeature, Locked } from '@/lib/ui';
 export default function Orders() {
   const { db, tenant, plan, update } = useStore(); const [filter, setFilter] = useState('all');
@@ -9,8 +9,8 @@ export default function Orders() {
   if (!hasFeature(plan?.features, 'KOT') && plan && tenant.category === 'stall') return <Locked feature="KOT & Kitchen Display" />;
   const mine = db.orders.filter(o => o.tenant_id === tenant.id).slice().reverse();
   const shown = mine.filter(o => filter === 'all' || o.order_type === filter || o.status === filter);
-  const setKot = (id: string, s: any) => update(prev => { const d = structuredClone(prev); const o = d.orders.find(x => x.id === id); if (o) o.kot_status = s; return d; }, 'kot_' + s);
-  const setStatus = (id: string, s: any) => update(prev => { const d = structuredClone(prev); const o = d.orders.find(x => x.id === id); if (o) { o.status = s; if (s === 'cancelled' && o.table_label) { const t = d.tables.find(x => x.tenant_id === tenant.id && x.label === o.table_label); if (t) t.status = 'free'; } } return d; });
+  const setKot = (id: string, s: any) => update(prev => { const d = deepClone(prev); const o = d.orders.find(x => x.id === id); if (o) o.kot_status = s; return d; }, 'kot_' + s);
+  const setStatus = (id: string, s: any) => update(prev => { const d = deepClone(prev); const o = d.orders.find(x => x.id === id); if (o) { o.status = s; if (s === 'cancelled' && o.table_label) { const t = d.tables.find(x => x.tenant_id === tenant.id && x.label === o.table_label); if (t) t.status = 'free'; } } return d; });
   return (
     <div><h1 className="text-2xl font-black">Orders & KOT</h1><p className="text-slate-500">Dine-in, takeaway & delivery — kitchen status included</p>
       <div className="mt-4 flex flex-wrap gap-2">{['all', 'dine_in', 'takeaway', 'delivery', 'open', 'paid'].map(f => <button key={f} onClick={() => setFilter(f)} className={`chip !px-4 !py-2 capitalize ${filter === f ? 'bg-brand text-white' : 'bg-white border'}`}>{f}</button>)}</div>

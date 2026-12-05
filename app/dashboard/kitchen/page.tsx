@@ -1,4 +1,5 @@
 'use client';
+import { deepClone } from '@/lib/utils';
 import { useStore } from '@/lib/store';
 import { hasFeature, Locked } from '@/lib/ui';
 export default function Kitchen() {
@@ -6,7 +7,7 @@ export default function Kitchen() {
   if (!tenant) return null;
   if (!hasFeature(plan?.features, 'KOT')) return <Locked feature="Kitchen Display (KOT)" />;
   const cols: [string, string][] = [['new', '🆕 New'], ['preparing', '👨‍🍳 Preparing'], ['ready', '✅ Ready'], ['served', '🍽️ Served']];
-  const setKot = (id: string, s: any) => update(prev => { const d = structuredClone(prev); const o = d.orders.find(x => x.id === id); if (o) o.kot_status = s; return d; }, 'kot_' + s);
+  const setKot = (id: string, s: any) => update(prev => { const d = deepClone(prev); const o = d.orders.find(x => x.id === id); if (o) o.kot_status = s; return d; }, 'kot_' + s);
   return (
     <div><h1 className="text-2xl font-black">Kitchen Display — KOT</h1><p className="text-slate-500">Tap a ticket to move it forward. Made for a tablet near the stove.</p>
       <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">{cols.map(([s, label]) => (

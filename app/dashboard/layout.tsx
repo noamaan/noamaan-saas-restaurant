@@ -15,7 +15,7 @@ const NAV = [
   ['Menu / Products', '/dashboard/products', UtensilsCrossed, 'POS Billing'],
   ['Inventory', '/dashboard/inventory', Boxes, 'Inventory'],
   ['Customers & CRM', '/dashboard/customers', Users, 'WhatsApp CRM'],
-  ['Reports', '/dashboard/reports', 'POS Billing'],
+  ['Reports', '/dashboard/reports', BarChart3, 'POS Billing'],
   ['Subscription', '/dashboard/billing', CreditCard, null],
   ['Settings', '/dashboard/settings', Settings, null],
 ] as const;
@@ -43,19 +43,29 @@ export default function DashLayout({ children }: { children: React.ReactNode }) 
         </nav>
         <button onClick={() => { logout(); router.push('/login'); }} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-white/60 hover:bg-white/10"><LogOut size={16} /> Logout ({session.email})</button>
       </aside>
-      <div className="min-w-0 flex-1 pb-24 lg:pb-0">
-        <header className="no-print sticky top-0 z-20 flex items-center justify-between border-b bg-white/90 px-4 py-3 backdrop-blur lg:hidden">
-          <span className="flex items-center gap-2 font-black"><span className="grid h-8 w-8 place-items-center rounded-lg bg-brand text-white"><ChefHat size={16} /></span>{tenant.name}</span>
-          <span className="chip bg-brand-light text-brand">{plan?.name} · {tenant.status}</span>
+      <div className="min-w-0 flex-1 pb-[calc(84px+env(safe-area-inset-bottom))] lg:pb-0">
+        <header className="no-print sticky top-0 z-20 flex items-center justify-between gap-2 border-b bg-white/90 px-4 py-2.5 backdrop-blur lg:hidden" style={{ paddingTop: 'calc(10px + env(safe-area-inset-top))' }}>
+          <span className="flex min-w-0 items-center gap-2 font-black"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand text-white"><ChefHat size={16} /></span><span className="truncate">{tenant.name}</span></span>
+          <span className="flex shrink-0 items-center gap-1.5">
+            <span className="chip bg-brand-light text-brand">{plan?.name} · {tenant.status}</span>
+            <button aria-label="Settings" onClick={() => router.push('/dashboard/settings')} className="grid h-10 w-10 place-items-center rounded-full bg-cream text-slate-600"><Settings size={18} /></button>
+            <button aria-label="Logout" onClick={() => { logout(); router.push('/login'); }} className="grid h-10 w-10 place-items-center rounded-full bg-cream text-red-500"><LogOut size={18} /></button>
+          </span>
         </header>
         {tenant.status === 'suspended' && <div className="no-print flex items-center gap-2 bg-red-600 px-4 py-2.5 text-sm font-bold text-white"><ShieldAlert size={16} /> Account suspended — please contact support / pay your subscription.</div>}
         {tenant.subscription_end && new Date(tenant.subscription_end) < new Date(Date.now() + 7 * 864e5) && tenant.status !== 'suspended' && <div className="no-print bg-amber-100 px-4 py-2 text-sm font-semibold text-amber-800">Subscription ends {fmtDate(tenant.subscription_end)} — <Link href="/dashboard/billing" className="underline">renew now</Link></div>}
         <main className="mx-auto max-w-7xl p-4 md:p-6">{children}</main>
       </div>
-      <nav className="no-print fixed bottom-0 left-0 right-0 z-40 flex justify-around border-t bg-white/95 py-2 backdrop-blur lg:hidden">
-        {[['POS', '/dashboard/pos', Receipt], ['Orders', '/dashboard/orders', ClipboardList], ['Home', '/dashboard', LayoutDashboard], ['Menu', '/dashboard/products', UtensilsCrossed], ['More', '/dashboard/settings', Settings]].map(([l, h, Icon]: any) => (
-          <Link key={h} href={h} className={`flex flex-col items-center gap-0.5 text-[11px] font-bold ${path === h ? 'text-brand' : 'text-slate-500'}`}><Icon size={21} />{l}</Link>
-        ))}
+      <nav className="no-print fixed bottom-0 left-0 right-0 z-40 border-t bg-white/95 backdrop-blur lg:hidden" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+        <div className="flex justify-around">
+          {[['POS', '/dashboard/pos', Receipt], ['Orders', '/dashboard/orders', ClipboardList], ['Home', '/dashboard', LayoutDashboard], ['Menu', '/dashboard/products', UtensilsCrossed], ['More', '/dashboard/settings', Settings]].map(([l, h, Icon]: any) => (
+            <Link key={h} href={h} className={`relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-bold ${path === h ? 'text-brand' : 'text-slate-500'}`}>
+              {path === h && <span className="absolute top-0 h-0.5 w-8 rounded-full bg-brand" />}
+              <Icon size={22} />{l}
+              {h === '/dashboard/pos' && pendingSync > 0 && <span className="absolute right-[18%] top-1 grid h-4 min-w-4 place-items-center rounded-full bg-amber-400 px-0.5 text-[9px] font-black text-ink">{pendingSync}</span>}
+            </Link>
+          ))}
+        </div>
       </nav>
     </div>
   );

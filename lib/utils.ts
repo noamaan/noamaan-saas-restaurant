@@ -15,3 +15,9 @@ export function gstCalc(items: { price: number; qty: number; gst_rate: number }[
 export const todayStr = () => new Date().toISOString().slice(0, 10);
 export const fmtDate = (iso?: string) => iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 export const upiString = (payee: string, name: string, amount: number, note: string) => `upi://pay?pa=${encodeURIComponent(payee)}&pn=${encodeURIComponent(name)}&am=${Number(amount).toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
+
+// structuredClone is unavailable on older iOS Safari — safe fallback (data is plain JSON)
+export function deepClone<T>(v: T): T {
+  if (typeof structuredClone === 'function') { try { return structuredClone(v); } catch {} }
+  return JSON.parse(JSON.stringify(v));
+}

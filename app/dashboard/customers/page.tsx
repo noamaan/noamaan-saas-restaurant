@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useStore } from '@/lib/store';
-import { inr, uid } from '@/lib/utils';
+import { inr, uid, deepClone } from '@/lib/utils';
 import { hasFeature, Locked } from '@/lib/ui';
 import { MessageCircle, Star, Gift, Users } from 'lucide-react';
 export default function Customers() {
@@ -11,13 +11,13 @@ export default function Customers() {
   const [msg, setMsg] = useState('');
   if (!tenant) return null;
   const mine = db.customers.filter(x => x.tenant_id === tenant.id);
-  const add = () => { if (!c.phone) return; update(prev => { const d = structuredClone(prev); if (!d.customers.some(x => x.tenant_id === tenant.id && x.phone === c.phone)) d.customers.push({ id: uid(), tenant_id: tenant.id, name: c.name || 'Customer', phone: c.phone, email: c.email, loyalty_points: 0, total_spent: 0, visits: 0, referral_code: 'SPICE' + Math.floor(100 + Math.random() * 900), referred_by: '' }); return d; }); setC({ name: '', phone: '', email: '' }); };
+  const add = () => { if (!c.phone) return; update(prev => { const d = deepClone(prev); if (!d.customers.some(x => x.tenant_id === tenant.id && x.phone === c.phone)) d.customers.push({ id: uid(), tenant_id: tenant.id, name: c.name || 'Customer', phone: c.phone, email: c.email, loyalty_points: 0, total_spent: 0, visits: 0, referral_code: 'SPICE' + Math.floor(100 + Math.random() * 900), referred_by: '' }); return d; }); setC({ name: '', phone: '', email: '' }); };
   const sendWa = async (cust: any) => {
     const text = `Namaste ${cust.name}! 🙏 Thank you for visiting ${tenant.name}. You have ${cust.loyalty_points} loyalty points. Use code ${cust.referral_code} to refer a friend & earn rewards!`;
     try { const r = await fetch('/api/whatsapp/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: cust.phone, text }) }); const j = await r.json(); setMsg(j.detail || 'Queued'); if (j.waLink) window.open(j.waLink, '_blank'); }
     catch { window.open(`https://wa.me/91${cust.phone.slice(-10)}?text=${encodeURIComponent(text)}`, '_blank'); }
   };
-  const addCoupon = () => { if (!coupon.code || !coupon.discount_pct) return; update(prev => { const d = structuredClone(prev); d.coupons.push({ id: uid(), tenant_id: tenant.id, code: coupon.code.toUpperCase(), discount_pct: Number(coupon.discount_pct), active: true }); return d; }, 'coupon_created'); setCoupon({ code: '', discount_pct: '' }); };
+  const addCoupon = () => { if (!coupon.code || !coupon.discount_pct) return; update(prev => { const d = deepClone(prev); d.coupons.push({ id: uid(), tenant_id: tenant.id, code: coupon.code.toUpperCase(), discount_pct: Number(coupon.discount_pct), active: true }); return d; }, 'coupon_created'); setCoupon({ code: '', discount_pct: '' }); };
   return (
     <div><h1 className="text-2xl font-black">Customers, CRM & Loyalty</h1><p className="text-slate-500">Purchase history auto-builds from POS bills with phone numbers. Points: ₹10 spent = 1 pt.</p>
       {msg && <p className="mt-3 rounded-xl bg-green-50 p-3 text-sm font-semibold text-green-700">{msg}</p>}

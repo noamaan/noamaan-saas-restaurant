@@ -1,4 +1,5 @@
 'use client';
+import { deepClone } from '@/lib/utils';
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { DB, Session, Tenant, Order, Plan, PaymentSubmission } from './types';
 import { seedDB, sampleMenuFor } from './seed';
@@ -48,7 +49,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const log = (d: DB, actor: string, action: string, detail = '', tenant_id?: string) => { d.activity = [{ id: uid(), actor, action, detail, tenant_id, created_at: new Date().toISOString() }, ...d.activity].slice(0, 200); };
 
-  const update = (fn: (db: DB) => DB, activity?: string) => setDb(prev => { const next = fn(structuredClone(prev)); if (activity) log(next, session?.email || 'system', activity); return next; });
+  const update = (fn: (db: DB) => DB, activity?: string) => setDb(prev => { const next = fn(deepClone(prev)); if (activity) log(next, session?.email || 'system', activity); return next; });
 
   async function syncPendingOrders(): Promise<number> {
     const pending = dbRef.current.orders.filter(o => !o.synced);
@@ -95,7 +96,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const end = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
     const t: Tenant = { id: tenantId, name: d.business, slug, category: d.category, city: d.city, phone: d.phone, gstin: d.gstin, upi_id: d.upiId, plan_id: d.planId, status: 'trial', subscription_start: new Date().toISOString().slice(0, 10), subscription_end: end, same_state_gst: true };
     const user = { id: uid(), email: d.email.trim().toLowerCase(), password: d.password, name: d.name, role: 'tenant' as const, tenantId };
-    setDb(prev => { const next = structuredClone(prev); next.tenants.push(t); next.users.push(user); next.products.push(...sampleMenuFor(d.category, tenantId)); next.tables.push({ id: uid(), tenant_id: tenantId, label: 'T1', seats: 4, status: 'free' }); log(next, user.email, 'register', `${t.name} (${t.category}) started 7-day trial`); return next; });
+    setDb(prev => { const next = deepClone(prev); next.tenants.push(t); next.users.push(user); next.products.push(...sampleMenuFor(d.category, tenantId)); next.tables.push({ id: uid(), tenant_id: tenantId, label: 'T1', seats: 4, status: 'free' }); log(next, user.email, 'register', `${t.name} (${t.category}) started 7-day trial`); return next; });
     setSession({ userId: user.id, email: user.email, role: 'tenant', tenantId, name: user.name });
     const sbId = await supabaseSignUp(user.email, d.password);
     await syncTenant({ ...t, owner_id: sbId || undefined });
@@ -106,12 +107,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const approvePayment = (p: PaymentSubmission) => {
     const periodDays = p.period === 'yearly' ? 365 : 30;
-    setDb(prev => { const next = structuredClone(prev); const pay = next.payments.find(x => x.id === p.id); if (pay) { pay.status = 'approved'; pay.admin_note = 'Verified & approved'; } const t = next.tenants.find(x => x.id === p.tenant_id); if (t) { t.plan_id = p.plan_id; t.status = 'active'; t.subscription_start = new Date().toISOString().slice(0, 10); t.subscription_end = new Date(Date.now() + periodDays * 864e5).toISOString().slice(0, 10); } log(next, session?.email || 'super_admin', 'payment_approved', `UTR ${p.utr} • ${p.amount} • ${p.period}`); return next; });
+    setDb(prev => { const next = deepClone(prev); const pay = next.payments.find(x => x.id === p.id); if (pay) { pay.status = 'approved'; pay.admin_note = 'Verified & approved'; } const t = next.tenants.find(x => x.id === p.tenant_id); if (t) { t.plan_id = p.plan_id; t.status = 'active'; t.subscription_start = new Date().toISOString().slice(0, 10); t.subscription_end = new Date(Date.now() + periodDays * 864e5).toISOString().slice(0, 10); } log(next, session?.email || 'super_admin', 'payment_approved', `UTR ${p.utr} • ${p.amount} • ${p.period}`); return next; });
     const t = dbRef.current.tenants.find(x => x.id === p.tenant_id); if (t) syncTenant({ ...t, plan_id: p.plan_id, status: 'active', subscription_end: new Date(Date.now() + periodDays * 864e5).toISOString().slice(0, 10) });
     syncPayment({ ...p, status: 'approved' });
   };
   const rejectPayment = (p: PaymentSubmission, note: string) => {
-    setDb(prev => { const next = structuredClone(prev); const pay = next.payments.find(x => x.id === p.id); if (pay) { pay.status = 'rejected'; pay.admin_note = note || 'Could not verify payment'; } log(next, session?.email || 'super_admin', 'payment_rejected', `UTR ${p.utr} — ${note}`); return next; });
+    setDb(prev => { const next = deepClone(prev); const pay = next.payments.find(x => x.id === p.id); if (pay) { pay.status = 'rejected'; pay.admin_note = note || 'Could not verify payment'; } log(next, session?.email || 'super_admin', 'payment_rejected', `UTR ${p.utr} — ${note}`); return next; });
     syncPayment({ ...p, status: 'rejected', admin_note: note });
   };
   const savePlan = (pl: Plan) => { setDb(prev => { const plans = prev.plans.some(x => x.id === pl.id) ? prev.plans.map(x => x.id === pl.id ? pl : x) : [...prev.plans, pl]; return { ...prev, plans }; }); upsertPlanToSupabase(pl); };

@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useStore } from '@/lib/store';
-import { uid, inr } from '@/lib/utils';
+import { uid, inr, deepClone } from '@/lib/utils';
 import { hasFeature, Locked } from '@/lib/ui';
 import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
 export default function Inventory() {
@@ -13,11 +13,11 @@ export default function Inventory() {
   if (!hasFeature(plan?.features, 'Inventory')) return <Locked feature="Inventory" />;
   const mine = db.inventory.filter(i => i.tenant_id === tenant.id);
   const low = mine.filter(i => i.qty <= i.reorder_level);
-  const addItem = () => { if (!item.name) return; update(prev => { const d = structuredClone(prev); d.inventory.push({ id: uid(), tenant_id: tenant.id, name: item.name, unit: item.unit, qty: Number(item.qty) || 0, reorder_level: Number(item.reorder_level) || 0, supplier_name: item.supplier_name }); return d; }, 'inventory_added'); setItem({ name: '', unit: 'kg', qty: '', reorder_level: '', supplier_name: '' }); };
-  const adjust = (id: string, delta: number) => update(prev => { const d = structuredClone(prev); const i = d.inventory.find(x => x.id === id); if (i) i.qty = Math.max(0, +(i.qty + delta).toFixed(2)); return d; });
-  const del = (id: string) => update(prev => { const d = structuredClone(prev); d.inventory = d.inventory.filter(x => x.id !== id); return d; });
-  const addSup = () => { if (!sup.name) return; update(prev => { const d = structuredClone(prev); d.suppliers.push({ id: uid(), tenant_id: tenant.id, ...sup }); return d; }); setSup({ name: '', phone: '', email: '' }); };
-  const addExp = () => { if (!exp.title || !exp.amount) return; update(prev => { const d = structuredClone(prev); d.expenses.push({ id: uid(), tenant_id: tenant.id, title: exp.title, amount: Number(exp.amount), category: exp.category, created_at: new Date().toISOString() }); return d; }, 'expense_added'); setExp({ title: '', amount: '', category: 'Ingredients' }); };
+  const addItem = () => { if (!item.name) return; update(prev => { const d = deepClone(prev); d.inventory.push({ id: uid(), tenant_id: tenant.id, name: item.name, unit: item.unit, qty: Number(item.qty) || 0, reorder_level: Number(item.reorder_level) || 0, supplier_name: item.supplier_name }); return d; }, 'inventory_added'); setItem({ name: '', unit: 'kg', qty: '', reorder_level: '', supplier_name: '' }); };
+  const adjust = (id: string, delta: number) => update(prev => { const d = deepClone(prev); const i = d.inventory.find(x => x.id === id); if (i) i.qty = Math.max(0, +(i.qty + delta).toFixed(2)); return d; });
+  const del = (id: string) => update(prev => { const d = deepClone(prev); d.inventory = d.inventory.filter(x => x.id !== id); return d; });
+  const addSup = () => { if (!sup.name) return; update(prev => { const d = deepClone(prev); d.suppliers.push({ id: uid(), tenant_id: tenant.id, ...sup }); return d; }); setSup({ name: '', phone: '', email: '' }); };
+  const addExp = () => { if (!exp.title || !exp.amount) return; update(prev => { const d = deepClone(prev); d.expenses.push({ id: uid(), tenant_id: tenant.id, title: exp.title, amount: Number(exp.amount), category: exp.category, created_at: new Date().toISOString() }); return d; }, 'expense_added'); setExp({ title: '', amount: '', category: 'Ingredients' }); };
   const waFor = (i: any) => { const s = db.suppliers.find(x => x.tenant_id === tenant.id && x.name === i.supplier_name); const msg = encodeURIComponent(`Namaste ${i.supplier_name}, we need ${i.name} (running low at ${i.qty} ${i.unit}). Please deliver urgently. — ${tenant.name}`); return s?.phone ? `https://wa.me/91${s.phone.slice(-10)}?text=${msg}` : `https://wa.me/?text=${msg}`; };
   return (
     <div><h1 className="text-2xl font-black">Inventory, Suppliers & Expenses</h1>

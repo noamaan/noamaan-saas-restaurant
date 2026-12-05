@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { useStore } from '@/lib/store';
-import { inr, inr2, uid, gstCalc, upiString } from '@/lib/utils';
+import { inr, inr2, uid, gstCalc, upiString , deepClone } from '@/lib/utils';
 import type { Order, OrderItem } from '@/lib/types';
 import { Plus, Minus, Trash2, Printer, QrCode, CheckCircle2, WifiOff } from 'lucide-react';
 
@@ -35,7 +35,7 @@ export default function POS() {
     const orderNo = 'BILL-' + String(db.orders.filter(o => o.tenant_id === tenant.id).length + 1).padStart(4, '0');
     const order: Order = { id: uid(), client_id: uid(), tenant_id: tenant.id, order_no: orderNo, order_type: orderType, table_label: orderType === 'dine_in' ? table : '', customer_name: custName, customer_phone: custPhone, items: cart, subtotal: calc.subtotal, discount: calc.discount, discount_pct: discountPct, gst_amount: calc.gst, total: calc.total, payment_method: payMethod, status: 'paid', kot_status: orderType === 'delivery' ? 'new' : 'new', synced: false, sync_target: '', created_at: new Date().toISOString() };
     update(prev => {
-      const d = structuredClone(prev); d.orders.push(order);
+      const d = deepClone(prev); d.orders.push(order);
       if (orderType === 'dine_in') { const t = d.tables.find(x => x.tenant_id === tenant.id && x.label === table); if (t) t.status = 'occupied'; }
       if (custPhone) {
         const points = Math.floor(calc.total / 10);
@@ -70,7 +70,7 @@ export default function POS() {
             {!products.length && <p className="col-span-full text-slate-400">No products yet — add from Menu / Products.</p>}
           </div>
         </div>
-        <div className="card h-fit shadow-soft lg:sticky lg:top-20">
+        <div id="pos-cart" className="card h-fit scroll-mt-24 shadow-soft lg:sticky lg:top-20">
           <h3 className="font-black">Current Bill</h3>
           <div className="mt-3 grid grid-cols-3 gap-1 rounded-xl bg-cream p-1 text-xs font-bold">
             {(['dine_in', 'takeaway', 'delivery'] as const).map(t => <button key={t} onClick={() => setOrderType(t)} className={`rounded-lg py-2 capitalize ${orderType === t ? 'bg-brand text-white' : ''}`}>{t.replace('_', ' ')}</button>)}
@@ -83,8 +83,8 @@ export default function POS() {
           {foundCust && <p className="mt-1 text-xs font-bold text-leaf">⭐ {foundCust.name} · {foundCust.loyalty_points} pts · {foundCust.visits} visits</p>}
           <div className="mt-3 max-h-56 space-y-2 overflow-y-auto">
             {cart.map((i, idx) => <div key={idx} className="flex items-center gap-2 text-sm"><span className="flex-1 truncate font-semibold">{i.name}</span><span className="text-slate-400">{inr(i.price)}</span>
-              <button onClick={() => setCart(cart.map((x, j) => j === idx ? { ...x, qty: Math.max(0, x.qty - 1) } : x).filter(x => x.qty > 0))} className="grid h-7 w-7 place-items-center rounded-full bg-cream"><Minus size={14} /></button><b>{i.qty}</b>
-              <button onClick={() => setCart(cart.map((x, j) => j === idx ? { ...x, qty: x.qty + 1 } : x))} className="grid h-7 w-7 place-items-center rounded-full bg-brand-light text-brand"><Plus size={14} /></button>
+              <button onClick={() => setCart(cart.map((x, j) => j === idx ? { ...x, qty: Math.max(0, x.qty - 1) } : x).filter(x => x.qty > 0))} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-cream active:scale-95"><Minus size={16} /></button><b>{i.qty}</b>
+              <button onClick={() => setCart(cart.map((x, j) => j === idx ? { ...x, qty: x.qty + 1 } : x))} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-light text-brand active:scale-95"><Plus size={16} /></button>
               <b className="w-16 text-right">{inr(i.price * i.qty)}</b></div>)}
             {!cart.length && <p className="py-6 text-center text-sm text-slate-400">Tap items to add them here</p>}
           </div>
@@ -102,6 +102,16 @@ export default function POS() {
         </div>
       </div>
 
+
+      {cart.length > 0 && (
+        <div className="no-print fixed inset-x-3 z-40 flex items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-white shadow-soft lg:hidden" style={{ bottom: 'calc(64px + env(safe-area-inset-bottom))' }}>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-bold">{cart.reduce((a, i) => a + i.qty, 0)} item(s) · {inr(calc.total)}</div>
+            <div className="text-[11px] text-white/60">{orderType.replace('_', ' ')} {orderType === 'dine_in' ? '· ' + table : ''} · tap View Bill to checkout</div>
+          </div>
+          <button onClick={() => document.getElementById('pos-cart')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="btn-primary shrink-0 !py-2.5">View Bill 🧾</button>
+        </div>
+      )}
       {receipt && (
         <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/60 p-4" onClick={() => setReceipt(null)}>
           <div className="card w-full max-w-sm shadow-soft" onClick={e => e.stopPropagation()}>

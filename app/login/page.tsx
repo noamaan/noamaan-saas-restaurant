@@ -21,8 +21,8 @@ export default function Login() {
       <div className="flex items-center justify-center p-5">
         <form onSubmit={go} className="card w-full max-w-md shadow-soft">
           <h1 className="text-2xl font-black">Login</h1><p className="text-sm text-slate-500">Welcome back to RasoiCloud</p>
-          <label className="mt-5 block text-sm font-bold">Email<input className="input mt-1" type="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
-          <label className="mt-3 block text-sm font-bold">Password<input className="input mt-1" type="password" required value={password} onChange={e => setPassword(e.target.value)} /></label>
+          <label className="mt-5 block text-sm font-bold">Email<input className="input mt-1" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" required value={email} onChange={e => setEmail(e.target.value)} /></label>
+          <label className="mt-3 block text-sm font-bold">Password<input className="input mt-1" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></label>
           {err && <p className="mt-3 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-600">{err}</p>}
           <button disabled={busy} className="btn-primary mt-5 w-full">{busy ? 'Signing in…' : 'Login to Dashboard'}</button>
           <div className="mt-4 grid gap-2">

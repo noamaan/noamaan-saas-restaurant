@@ -30,7 +30,7 @@ export default function Landing() {
           </nav>
           <div className="flex gap-2">
             <Link href="/login" className="btn-ghost">Login</Link>
-            <Link href={session ? (session.role === 'super_admin' ? '/super-admin' : '/dashboard') : '/register'} className="btn-primary">{session ? 'Open Dashboard' : 'Start Free Trial'} <ArrowRight size={15} /></Link>
+            <Link href={session ? (session.role === 'super_admin' ? '/super-admin' : '/dashboard') : '/register'} className="btn-primary !px-4 sm:!px-5">{session ? 'Dashboard' : <><span className="sm:hidden">Start Free</span><span className="hidden sm:inline">Start Free Trial</span></>} <ArrowRight size={15} /></Link>
           </div>
         </div>
       </header>
@@ -41,11 +41,11 @@ export default function Landing() {
         <div className="relative mx-auto grid max-w-7xl gap-10 px-4 py-16 lg:grid-cols-2 lg:py-24">
           <div>
             <span className="chip bg-brand text-white">🇮🇳 Built for Indian food businesses</span>
-            <h1 className="mt-5 text-4xl font-black leading-tight md:text-6xl">Your restaurant, <span className="text-brand">running on autopilot.</span></h1>
+            <h1 className="mt-5 text-[34px] font-black leading-[1.12] sm:text-4xl md:text-6xl">Your restaurant, <span className="text-brand">running on autopilot.</span></h1>
             <p className="mt-4 max-w-lg text-white/70 md:text-lg">POS billing with GST, kitchen display, tables, inventory, WhatsApp CRM and loyalty — in one installable app that works even when the internet doesn&apos;t.</p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <Link href="/register" className="btn-primary !px-7 !py-3.5 !text-base">Start 7-day free trial <ArrowRight size={18} /></Link>
-              <Link href="/login" className="inline-flex items-center gap-2 rounded-full border border-white/30 px-6 py-3 font-bold hover:bg-white/10">Try Live Demo</Link>
+              <Link href="/register" className="btn-primary w-full !px-7 !py-3.5 !text-base sm:w-auto">Start 7-day free trial <ArrowRight size={18} /></Link>
+              <Link href="/login" className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border border-white/30 px-6 py-3 font-bold hover:bg-white/10 sm:w-auto">Try Live Demo</Link>
             </div>
             <div className="mt-8 flex flex-wrap gap-6 text-sm">
               <span><b className="text-xl">2,400+</b><br /><span className="text-white/60">businesses</span></span>

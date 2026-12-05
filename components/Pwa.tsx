@@ -25,7 +25,7 @@ export default function Pwa() {
   const install = async () => { const p = window.__pwaPrompt; if (p) { p.prompt(); await p.userChoice; setCanInstall(false); } };
   return (
     <>
-      <div className="no-print fixed bottom-20 right-3 z-50 flex flex-col items-end gap-2 md:bottom-4">
+      <div className="no-print fixed right-3 z-50 flex flex-col items-end gap-2 bottom-[calc(92px+env(safe-area-inset-bottom))] lg:bottom-4">
         {updateReady && (
           <div className="card flex items-center gap-3 !py-3 shadow-soft">
             <RefreshCw size={16} className="text-brand" /><span className="text-sm font-semibold">New version available</span>

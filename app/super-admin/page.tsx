@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useStore } from '@/lib/store';
-import { inr, uid, fmtDate } from '@/lib/utils';
+import { inr, uid, fmtDate , deepClone } from '@/lib/utils';
 import type { Plan } from '@/lib/types';
 import { syncTenant } from '@/lib/supabase';
 import { ShieldCheck, LogOut, Check, X, Plus, Trash2, IndianRupee, Building2, Clock, Activity } from 'lucide-react';
@@ -18,7 +18,7 @@ export default function SuperAdmin() {
   const approvedRevenue = db.payments.filter(p => p.status === 'approved').reduce((a, p) => a + p.amount, 0);
   if (!ready || !session || session.role !== 'super_admin') return <p className="grid min-h-screen place-items-center font-bold">Verifying Super Admin…</p>;
   const pending = db.payments.filter(p => p.status === 'pending');
-  const tenantAction = (id: string, patch: any, label: string) => { update(prev => { const d = structuredClone(prev); const t = d.tenants.find(x => x.id === id); if (t) Object.assign(t, patch); return d; }, label); const t = db.tenants.find(x => x.id === id); if (t) syncTenant({ ...t, ...patch }); };
+  const tenantAction = (id: string, patch: any, label: string) => { update(prev => { const d = deepClone(prev); const t = d.tenants.find(x => x.id === id); if (t) Object.assign(t, patch); return d; }, label); const t = db.tenants.find(x => x.id === id); if (t) syncTenant({ ...t, ...patch }); };
   const blankPlan = (): Plan => ({ id: uid(), slug: 'plan-' + Math.random().toString(36).slice(2, 6), name: '', category: 'stall', tagline: '', monthly_price: 99, yearly_price: 999, features: { 'POS Billing': true }, limits: { products: 50, orders_per_month: 1000, users: 1, outlets: 1 }, is_active: true, sort_order: db.plans.length + 1 });
   const saveEditing = () => { if (!editing || !editing.name) return; savePlan(editing); setEditing(null); setNewPlan(false); };
 
@@ -78,7 +78,7 @@ export default function SuperAdmin() {
               <p className="mt-1 text-sm text-slate-500">{p.tagline}</p>
               <div className="mt-2 text-xl font-black">{inr(p.monthly_price)}<span className="text-sm font-normal text-slate-400">/mo · {inr(p.yearly_price)}/yr</span></div>
               <p className="mt-1 text-xs text-slate-400">{Object.entries(p.limits).map(([k, v]) => `${k}: ${v}`).join(' · ')}</p>
-              <div className="mt-3 flex gap-2"><button onClick={() => { setEditing(structuredClone(p)); setNewPlan(false); }} className="btn-primary !py-1.5 text-xs flex-1">Edit prices & features</button><button onClick={() => deletePlan(p.id)} className="btn-ghost !py-1.5 text-xs !text-red-600"><Trash2 size={14} /></button></div>
+              <div className="mt-3 flex gap-2"><button onClick={() => { setEditing(deepClone(p)); setNewPlan(false); }} className="btn-primary !py-1.5 text-xs flex-1">Edit prices & features</button><button onClick={() => deletePlan(p.id)} className="btn-ghost !py-1.5 text-xs !text-red-600"><Trash2 size={14} /></button></div>
             </div>))}
           </div>
           {editing && <div className="card mt-4 border-2 !border-brand shadow-soft">

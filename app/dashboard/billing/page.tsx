@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { useStore } from '@/lib/store';
-import { inr, uid, fmtDate, upiString } from '@/lib/utils';
+import { inr, uid, fmtDate, upiString, deepClone } from '@/lib/utils';
 import { syncPayment } from '@/lib/supabase';
 import { QrCode, Upload, ShieldCheck, Clock } from 'lucide-react';
 export default function Billing() {
@@ -22,7 +22,7 @@ export default function Billing() {
     if (!utr.trim()) { setMsg('Please enter the UTR / reference number from your UPI app.'); return; }
     if (db.payments.some(p => p.utr === utr.trim())) { setMsg('This UTR was already submitted. Duplicate submissions are blocked.'); return; }
     const p = { id: uid(), tenant_id: tenant.id, tenant_name: tenant.name, plan_id: chosen?.id || '', period, amount, utr: utr.trim(), screenshot_url: shot, status: 'pending' as const, admin_note: '', created_at: new Date().toISOString() };
-    update(prev => { const d = structuredClone(prev); d.payments.push(p); const t = d.tenants.find(x => x.id === tenant.id); if (t && t.status === 'trial') t.status = 'pending'; return d; }, 'payment_submitted ' + p.utr);
+    update(prev => { const d = deepClone(prev); d.payments.push(p); const t = d.tenants.find(x => x.id === tenant.id); if (t && t.status === 'trial') t.status = 'pending'; return d; }, 'payment_submitted ' + p.utr);
     syncPayment(p);
     setMsg('✅ Submitted! Payment is PENDING verification. Your plan activates only after RasoiCloud Super Admin verifies the UTR — a screenshot alone never activates anything.');
     setUtr(''); setShot('');

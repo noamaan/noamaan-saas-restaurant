@@ -20,9 +20,9 @@ function Inner() {
       <p className="text-slate-500">7-day free trial · No card needed · GST, menu & POS ready in minutes</p>
       <form onSubmit={submit} className="card mt-6 grid gap-4 shadow-soft sm:grid-cols-2">
         <label className="text-sm font-bold">Your name<input required className="input mt-1" value={f.name} onChange={e => set('name', e.target.value)} placeholder="Aarav Sharma" /></label>
-        <label className="text-sm font-bold">Email<input required type="email" className="input mt-1" value={f.email} onChange={e => set('email', e.target.value)} placeholder="you@yourshop.in" /></label>
-        <label className="text-sm font-bold">Password<input required minLength={6} type="password" className="input mt-1" value={f.password} onChange={e => set('password', e.target.value)} /></label>
-        <label className="text-sm font-bold">Phone (WhatsApp)<input required className="input mt-1" value={f.phone} onChange={e => set('phone', e.target.value)} placeholder="98XXXXXXXX" /></label>
+        <label className="text-sm font-bold">Email<input required type="email" inputMode="email" autoComplete="email" autoCapitalize="none" className="input mt-1" value={f.email} onChange={e => set('email', e.target.value)} placeholder="you@yourshop.in" /></label>
+        <label className="text-sm font-bold">Password<input required minLength={6} type="password" autoComplete="new-password" className="input mt-1" value={f.password} onChange={e => set('password', e.target.value)} /></label>
+        <label className="text-sm font-bold">Phone (WhatsApp)<input required type="tel" inputMode="tel" autoComplete="tel" className="input mt-1" value={f.phone} onChange={e => set('phone', e.target.value)} placeholder="98XXXXXXXX" /></label>
         <label className="text-sm font-bold sm:col-span-2">Business name<input required className="input mt-1" value={f.business} onChange={e => set('business', e.target.value)} placeholder="e.g. Spice Route Kitchen" /></label>
         <label className="text-sm font-bold">Business type<select className="input mt-1" value={f.category} onChange={e => set('category', e.target.value)}>{plans.map(p => <option key={p.id} value={p.category}>{p.name}</option>)}</select></label>
         <label className="text-sm font-bold">City<input required className="input mt-1" value={f.city} onChange={e => set('city', e.target.value)} placeholder="Mumbai" /></label>
