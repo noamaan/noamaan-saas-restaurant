@@ -52,28 +52,29 @@ export default function POS() {
   };
 
   return (
-    <div>
-      <div className="flex flex-wrap items-center gap-2"><h1 className="text-2xl font-black">POS Billing</h1>
+    <div className="pb-28 lg:pb-2">
+      <div className="flex flex-wrap items-center gap-2"><h1 className="text-lg font-black md:text-xl">POS Billing</h1>
         <span className={`chip ${online ? 'bg-green-100 text-leaf' : 'bg-red-100 text-red-600'}`}>{online ? '● Online' : '● Offline — saving locally'}</span>
         {pendingSync > 0 && <button onClick={() => syncPendingOrders()} className="chip bg-amber-100 text-amber-700">{pendingSync} pending sync — tap to sync</button>}
       </div>
-      {msg && <p className="mt-2 rounded-xl bg-green-50 p-3 text-sm font-semibold text-green-700">{msg}</p>}
-      <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_380px]">
+      {msg && <p className="mt-2 rounded-xl bg-green-50 px-3 py-2 text-[13px] font-semibold text-green-700">{msg}</p>}
+      <div className="mt-3 grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_330px] xl:grid-cols-[minmax(0,1fr)_360px]">
         <div>
-          <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">{cats.map(c => <button key={c} onClick={() => setCat(c)} className={`chip whitespace-nowrap !px-4 !py-2 ${cat === c ? 'bg-brand text-white' : 'bg-white border'}`}>{c}</button>)}</div>
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+          <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">{cats.map(c => <button key={c} onClick={() => setCat(c)} className={`chip whitespace-nowrap !px-3 !py-1.5 !text-[11px] ${cat === c ? 'bg-brand text-white' : 'bg-white border'}`}>{c}</button>)}</div>
+          <div className="mt-2 grid grid-cols-3 gap-1.5 min-[480px]:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
             {products.filter(p => cat === 'All' || p.category === cat).map(p => (
-              <button key={p.id} onClick={() => add(p)} className="card !p-3 text-left hover:border-brand transition">
-                <div className="text-2xl">{p.veg ? '🟢' : '🔴'} 🍛</div><div className="mt-1 text-sm font-bold leading-tight">{p.name}</div>
-                <div className="text-brand font-black">{inr(p.price)} <span className="text-[11px] font-normal text-slate-400">+{p.gst_rate}% GST</span></div>
+              <button key={p.id} onClick={() => add(p)} className="rounded-xl border border-slate-200/80 bg-white p-2 text-left shadow-sm transition hover:border-brand active:scale-[.96]">
+                <div className="flex items-center justify-between text-[10px] leading-none"><span>{p.veg ? '🟢' : '🔴'}</span><span className="text-[13px] leading-none">🍛</span></div>
+                <div className="mt-1 min-h-[26px] text-[11.5px] font-bold leading-[1.12] line-clamp-2">{p.name}</div>
+                <div className="mt-0.5 text-[12.5px] font-extrabold text-brand">{inr(p.price)} <span className="text-[8.5px] font-medium text-slate-400">+{p.gst_rate}% GST</span></div>
               </button>))}
             {!products.length && <p className="col-span-full text-slate-400">No products yet — add from Menu / Products.</p>}
           </div>
         </div>
-        <div id="pos-cart" className="card h-fit scroll-mt-24 shadow-soft lg:sticky lg:top-20">
-          <h3 className="font-black">Current Bill</h3>
-          <div className="mt-3 grid grid-cols-3 gap-1 rounded-xl bg-cream p-1 text-xs font-bold">
-            {(['dine_in', 'takeaway', 'delivery'] as const).map(t => <button key={t} onClick={() => setOrderType(t)} className={`rounded-lg py-2 capitalize ${orderType === t ? 'bg-brand text-white' : ''}`}>{t.replace('_', ' ')}</button>)}
+        <div id="pos-cart" className="card scroll-mt-20 !p-3 shadow-soft lg:sticky lg:top-3 lg:max-h-[calc(100dvh-1.5rem)] lg:overflow-y-auto">
+          <h3 className="text-sm font-black">Current Bill</h3>
+          <div className="mt-2 grid grid-cols-3 gap-1 rounded-lg bg-cream p-1 text-[11px] font-bold">
+            {(['dine_in', 'takeaway', 'delivery'] as const).map(t => <button key={t} onClick={() => setOrderType(t)} className={`rounded-md py-1.5 capitalize ${orderType === t ? 'bg-brand text-white' : ''}`}>{t.replace('_', ' ')}</button>)}
           </div>
           {orderType === 'dine_in' && <select className="input mt-2" value={table} onChange={e => setTable(e.target.value)}>{tables.map(t => <option key={t.id} value={t.label}>{t.label} ({t.seats} seats · {t.status})</option>)}{!tables.length && <option>T1</option>}</select>}
           <div className="mt-2 grid grid-cols-2 gap-2">
@@ -81,35 +82,35 @@ export default function POS() {
             <input className="input" placeholder="Phone (loyalty)" value={custPhone} onChange={e => setCustPhone(e.target.value)} />
           </div>
           {foundCust && <p className="mt-1 text-xs font-bold text-leaf">⭐ {foundCust.name} · {foundCust.loyalty_points} pts · {foundCust.visits} visits</p>}
-          <div className="mt-3 max-h-56 space-y-2 overflow-y-auto">
-            {cart.map((i, idx) => <div key={idx} className="flex items-center gap-2 text-sm"><span className="flex-1 truncate font-semibold">{i.name}</span><span className="text-slate-400">{inr(i.price)}</span>
-              <button onClick={() => setCart(cart.map((x, j) => j === idx ? { ...x, qty: Math.max(0, x.qty - 1) } : x).filter(x => x.qty > 0))} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-cream active:scale-95"><Minus size={16} /></button><b>{i.qty}</b>
-              <button onClick={() => setCart(cart.map((x, j) => j === idx ? { ...x, qty: x.qty + 1 } : x))} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-light text-brand active:scale-95"><Plus size={16} /></button>
-              <b className="w-16 text-right">{inr(i.price * i.qty)}</b></div>)}
-            {!cart.length && <p className="py-6 text-center text-sm text-slate-400">Tap items to add them here</p>}
+          <div className="mt-2 max-h-44 space-y-1.5 overflow-y-auto pr-0.5 lg:max-h-52">
+            {cart.map((i, idx) => <div key={idx} className="flex items-center gap-1.5 text-[13px]"><span className="min-w-0 flex-1 truncate font-semibold">{i.name}</span><span className="hidden text-slate-400 min-[420px]:inline">{inr(i.price)}</span>
+              <button aria-label="Decrease" onClick={() => setCart(cart.map((x, j) => j === idx ? { ...x, qty: Math.max(0, x.qty - 1) } : x).filter(x => x.qty > 0))} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-cream active:scale-95"><Minus size={14} /></button><b className="w-5 text-center">{i.qty}</b>
+              <button aria-label="Increase" onClick={() => setCart(cart.map((x, j) => j === idx ? { ...x, qty: x.qty + 1 } : x))} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-light text-brand active:scale-95"><Plus size={14} /></button>
+              <b className="w-14 shrink-0 text-right">{inr(i.price * i.qty)}</b></div>)}
+            {!cart.length && <p className="py-4 text-center text-[13px] text-slate-400">Tap items to add them here</p>}
           </div>
           <div className="mt-2 flex gap-2"><input className="input" placeholder="Coupon code" value={coupon} onChange={e => setCoupon(e.target.value)} /><button onClick={applyCoupon} className="btn-ghost shrink-0">Apply</button></div>
           <label className="mt-2 block text-xs font-bold text-slate-500">Discount % <input type="number" min={0} max={100} className="input mt-1" value={discountPct} onChange={e => setDiscountPct(Number(e.target.value))} /></label>
-          <div className="mt-3 space-y-1 border-t pt-3 text-sm">
+          <div className="mt-2 space-y-0.5 border-t pt-2 text-[13px]">
             <div className="flex justify-between"><span>Subtotal</span><span>{inr2(calc.subtotal)}</span></div>
             {calc.discount > 0 && <div className="flex justify-between text-leaf"><span>Discount</span><span>−{inr2(calc.discount)}</span></div>}
             <div className="flex justify-between text-slate-500"><span>{tenant.same_state_gst === false ? 'IGST' : 'CGST 50% + SGST 50%'}</span><span>{inr2(calc.gst)}</span></div>
-            <div className="flex justify-between text-lg font-black"><span>Total</span><span className="text-brand">{inr2(calc.total)}</span></div>
+            <div className="flex justify-between pt-0.5 text-base font-black"><span>Total</span><span className="text-brand">{inr2(calc.total)}</span></div>
           </div>
-          <div className="mt-2 grid grid-cols-3 gap-1 text-xs font-bold">{['cash', 'upi', 'card'].map(m => <button key={m} onClick={() => setPayMethod(m)} className={`rounded-lg border py-2 capitalize ${payMethod === m ? 'border-brand bg-brand-light text-brand' : ''}`}>{m}</button>)}</div>
-          <button disabled={!cart.length} onClick={place} className="btn-primary mt-3 w-full !py-3 disabled:opacity-40">{online ? <CheckCircle2 size={18} /> : <WifiOff size={18} />} {online ? 'Place Order & Print Bill' : 'Save Offline Bill'}</button>
+          <div className="mt-2 grid grid-cols-3 gap-1 text-[11px] font-bold">{['cash', 'upi', 'card'].map(m => <button key={m} onClick={() => setPayMethod(m)} className={`rounded-lg border py-1.5 capitalize ${payMethod === m ? 'border-brand bg-brand-light text-brand' : ''}`}>{m}</button>)}</div>
+          <button disabled={!cart.length} onClick={place} className="btn-primary mt-2.5 w-full !py-2.5 text-sm disabled:opacity-40">{online ? <CheckCircle2 size={18} /> : <WifiOff size={18} />} {online ? 'Place Order & Print Bill' : 'Save Offline Bill'}</button>
           <p className="mt-2 text-center text-[11px] text-slate-400">Offline bills keep a unique ID — syncing can never create a duplicate.</p>
         </div>
       </div>
 
 
       {cart.length > 0 && (
-        <div className="no-print fixed inset-x-3 z-40 flex items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-white shadow-soft lg:hidden" style={{ bottom: 'calc(64px + env(safe-area-inset-bottom))' }}>
+        <div className="no-print fixed inset-x-3 z-40 flex items-center gap-2.5 rounded-xl bg-ink px-3 py-2 text-white shadow-soft lg:hidden" style={{ bottom: 'calc(60px + env(safe-area-inset-bottom))' }}>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-bold">{cart.reduce((a, i) => a + i.qty, 0)} item(s) · {inr(calc.total)}</div>
-            <div className="text-[11px] text-white/60">{orderType.replace('_', ' ')} {orderType === 'dine_in' ? '· ' + table : ''} · tap View Bill to checkout</div>
+            <div className="truncate text-[13px] font-bold">{cart.reduce((a, i) => a + i.qty, 0)} item(s) · {inr(calc.total)}</div>
+            <div className="truncate text-[10px] text-white/60">{orderType.replace('_', ' ')} {orderType === 'dine_in' ? '· ' + table : ''}</div>
           </div>
-          <button onClick={() => document.getElementById('pos-cart')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="btn-primary shrink-0 !py-2.5">View Bill 🧾</button>
+          <button onClick={() => document.getElementById('pos-cart')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="btn-primary shrink-0 !px-4 !py-2 !text-xs" style={{ minHeight: 38 }}>View Bill 🧾</button>
         </div>
       )}
       {receipt && (

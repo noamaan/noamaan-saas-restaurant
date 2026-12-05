@@ -54,7 +54,7 @@ export default function DashLayout({ children }: { children: React.ReactNode }) 
         </header>
         {tenant.status === 'suspended' && <div className="no-print flex items-center gap-2 bg-red-600 px-4 py-2.5 text-sm font-bold text-white"><ShieldAlert size={16} /> Account suspended — please contact support / pay your subscription.</div>}
         {tenant.subscription_end && new Date(tenant.subscription_end) < new Date(Date.now() + 7 * 864e5) && tenant.status !== 'suspended' && <div className="no-print bg-amber-100 px-4 py-2 text-sm font-semibold text-amber-800">Subscription ends {fmtDate(tenant.subscription_end)} — <Link href="/dashboard/billing" className="underline">renew now</Link></div>}
-        <main className="mx-auto max-w-7xl p-4 md:p-6">{children}</main>
+        <main className={path.startsWith('/dashboard/pos') ? 'mx-auto w-full max-w-[1600px] px-2.5 py-3 sm:px-3' : 'mx-auto max-w-7xl p-3 sm:p-4 md:p-5'}>{children}</main>
       </div>
       <nav className="no-print fixed bottom-0 left-0 right-0 z-40 border-t bg-white/95 backdrop-blur lg:hidden" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
         <div className="flex justify-around">
