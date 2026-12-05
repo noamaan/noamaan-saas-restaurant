@@ -3,7 +3,6 @@ import type { DB } from './types';
 // from Super Admin at runtime. The UI never reads prices from this file directly
 // when Supabase is configured — it reads the `plans` table.
 export const DEMO_TENANT_ID = '33333333-3333-3333-3333-333333333301';
-export const DEMO_ADMIN_ID = '11111111-1111-1111-1111-111111111111';
 export const DEMO_OWNER_ID = '11111111-1111-1111-1111-111111111112';
 export const seedDB = (): DB => ({
   settings: { platformUpiId: process.env.NEXT_PUBLIC_PLATFORM_UPI_ID || 'rasoicloud@upi', platformName: 'RasoiCloud' },
@@ -13,9 +12,12 @@ export const seedDB = (): DB => ({
     { id: '22222222-2222-2222-2222-222222222203', slug: 'restaurant', name: 'Restaurant', category: 'restaurant', tagline: 'For full-service restaurants', monthly_price: 249, yearly_price: 1999, is_active: true, sort_order: 3, features: { 'POS Billing': true, 'GST Invoice': true, 'Digital Menu': true, 'Online Ordering': true, 'QR UPI Payments': true, Tables: true, KOT: true, Inventory: true, 'WhatsApp CRM': true, 'Multi-outlet': true }, limits: { products: 1000, orders_per_month: 20000, users: 10, outlets: 5 } },
   ],
   users: [
-    { id: DEMO_ADMIN_ID, email: 'admin@rasoicloud.in', password: 'Admin@1234', name: 'RasoiCloud Super Admin', role: 'super_admin' },
-    { id: DEMO_OWNER_ID, email: 'demo@rasoicloud.in', password: 'Demo@1234', name: 'Aarav Sharma', role: 'tenant', tenantId: DEMO_TENANT_ID },
-    { id: '11111111-1111-1111-1111-111111111113', email: 'chai@rasoicloud.in', password: 'Chai@1234', name: 'Meera Patel', role: 'tenant', tenantId: '33333333-3333-3333-3333-333333333302' },
+    // NOTE: no Super Admin account here — Super Admin is authenticated server-side
+    // (see /admin-login + SUPER_ADMIN_* env vars). Never seed admin credentials in client code.
+    { id: DEMO_OWNER_ID, email: 'demo@rasoicloud.in', password: 'Demo@1234', name: 'Aarav Sharma', role: 'tenant', tenantId: DEMO_TENANT_ID, staffRole: 'owner', phone: '9820012345' },
+    { id: '11111111-1111-1111-1111-111111111113', email: 'chai@rasoicloud.in', password: 'Chai@1234', name: 'Meera Patel', role: 'tenant', tenantId: '33333333-3333-3333-3333-333333333302', staffRole: 'owner', phone: '9820022345' },
+    { id: '11111111-1111-1111-1111-111111111114', email: 'cashier@rasoicloud.in', password: 'Cashier@1234', name: 'Ravi Kumar', role: 'tenant', tenantId: DEMO_TENANT_ID, staffRole: 'cashier', phone: '9820077777' },
+    { id: '11111111-1111-1111-1111-111111111115', email: 'kitchen@rasoicloud.in', password: 'Kitchen@1234', name: 'Suresh Yadav', role: 'tenant', tenantId: DEMO_TENANT_ID, staffRole: 'kitchen', phone: '9820088888' },
   ],
   tenants: [
     { id: DEMO_TENANT_ID, owner_id: DEMO_OWNER_ID, name: 'Spice Route Kitchen', slug: 'spice-route-kitchen', category: 'restaurant', city: 'Mumbai', phone: '9820012345', gstin: '27AAKCS1234F1Z5', upi_id: 'spiceroute@okaxis', plan_id: '22222222-2222-2222-2222-222222222203', status: 'active', subscription_start: '2026-11-05', subscription_end: '2027-11-05', same_state_gst: true },

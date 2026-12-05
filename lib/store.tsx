@@ -1,13 +1,12 @@
 'use client';
-import { deepClone } from '@/lib/utils';
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { DB, Session, Tenant, Order, Plan, PaymentSubmission } from './types';
 import { seedDB, sampleMenuFor } from './seed';
-import { uid, slugify } from './utils';
+import { uid, slugify, hashPassword, verifyPassword, deepClone } from './utils';
 import { fetchPlans, fetchPlatformUpi, syncOrder, syncTenant, syncPayment, upsertPlanToSupabase, deletePlanFromSupabase, supabaseSignUp, supabaseSignIn, supabaseConfigured } from './supabase';
 
-const DB_KEY = 'rasoicloud-db-v2';
-const SES_KEY = 'rasoicloud-session-v2';
+const DB_KEY = 'rasoicloud-db-v3';
+const SES_KEY = 'rasoicloud-session-v3';
 interface Ctx {
   db: DB; ready: boolean; session: Session | null; tenant?: Tenant; plan?: Plan;
   login: (email: string, password: string) => Promise<string | null>;
@@ -74,16 +73,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (email: string, password: string): Promise<string | null> => {
     const e = email.trim().toLowerCase();
-    const user = dbRef.current.users.find(u => u.email.toLowerCase() === e);
-    if (user && user.password === password) {
-      setSession({ userId: user.id, email: user.email, role: user.role, tenantId: user.tenantId, name: user.name });
+    // Super Admin is NEVER authenticated here — it is server-verified at /admin-login.
+    const user = dbRef.current.users.find(u => u.email.toLowerCase() === e && u.role === 'tenant');
+    if (user && (await verifyPassword(user.password, password))) {
+      setSession({ userId: user.id, email: user.email, role: 'tenant', tenantId: user.tenantId, name: user.name, staffRole: user.staffRole || 'owner' });
       supabaseSignIn(e, password); // best-effort: establishes Supabase JWT for RLS when account exists there
       return null;
     }
-    // Supabase Auth fallback (real registered users)
+    // Supabase Auth fallback (real registered users) — tenant role only, never super_admin
     if (await supabaseSignIn(e, password)) {
-      const isAdmin = (process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAILS || 'admin@rasoicloud.in').split(',').map(s => s.trim().toLowerCase()).includes(e);
-      setSession({ userId: 'sb-' + e, email: e, role: isAdmin ? 'super_admin' : 'tenant', name: e.split('@')[0] });
+      setSession({ userId: 'sb-' + e, email: e, role: 'tenant', staffRole: 'owner', name: e.split('@')[0] });
       return null;
     }
     return 'Invalid email or password. Try the demo quick-login below.';
@@ -95,9 +94,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const slug = slugify(d.business) + '-' + tenantId.slice(0, 4);
     const end = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
     const t: Tenant = { id: tenantId, name: d.business, slug, category: d.category, city: d.city, phone: d.phone, gstin: d.gstin, upi_id: d.upiId, plan_id: d.planId, status: 'trial', subscription_start: new Date().toISOString().slice(0, 10), subscription_end: end, same_state_gst: true };
-    const user = { id: uid(), email: d.email.trim().toLowerCase(), password: d.password, name: d.name, role: 'tenant' as const, tenantId };
+    const user = { id: uid(), email: d.email.trim().toLowerCase(), password: await hashPassword(d.password), name: d.name, role: 'tenant' as const, tenantId, staffRole: 'owner' as const, phone: d.phone };
     setDb(prev => { const next = deepClone(prev); next.tenants.push(t); next.users.push(user); next.products.push(...sampleMenuFor(d.category, tenantId)); next.tables.push({ id: uid(), tenant_id: tenantId, label: 'T1', seats: 4, status: 'free' }); log(next, user.email, 'register', `${t.name} (${t.category}) started 7-day trial`); return next; });
-    setSession({ userId: user.id, email: user.email, role: 'tenant', tenantId, name: user.name });
+    setSession({ userId: user.id, email: user.email, role: 'tenant', tenantId, name: user.name, staffRole: 'owner' });
     const sbId = await supabaseSignUp(user.email, d.password);
     await syncTenant({ ...t, owner_id: sbId || undefined });
     return null;

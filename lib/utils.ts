@@ -21,3 +21,20 @@ export function deepClone<T>(v: T): T {
   if (typeof structuredClone === 'function') { try { return structuredClone(v); } catch {} }
   return JSON.parse(JSON.stringify(v));
 }
+
+// Password hashing for local-first tenant/staff accounts (never store plaintext for new users).
+export async function hashPassword(pw: string): Promise<string> {
+  try {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('rasoicloud:' + pw));
+    return 'sha256:' + Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  } catch {
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (let i = 0; i < pw.length; i++) { const ch = pw.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    return 'sha256:fb' + (h2 >>> 0).toString(16) + (h1 >>> 0).toString(16);
+  }
+}
+export async function verifyPassword(stored: string, input: string): Promise<boolean> {
+  if (stored && stored.startsWith('sha256:')) return (await hashPassword(input)) === stored;
+  return stored === input; // legacy demo seed accounts only
+}

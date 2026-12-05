@@ -3,13 +3,13 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useStore } from '@/lib/store';
-import { ChefHat, ShieldCheck } from 'lucide-react';
+import { ChefHat } from 'lucide-react';
 export default function Login() {
   const { login, ready } = useStore(); const router = useRouter();
   const [email, setEmail] = useState('demo@rasoicloud.in'); const [password, setPassword] = useState('Demo@1234');
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
-  const go = async (e?: any) => { e?.preventDefault(); setBusy(true); setErr(''); const r = await login(email, password); setBusy(false); if (r) setErr(r); else router.push(email.toLowerCase() === 'admin@rasoicloud.in' ? '/super-admin' : '/dashboard'); };
-  const quick = async (em: string, pw: string) => { setEmail(em); setPassword(pw); setBusy(true); const r = await login(em, pw); setBusy(false); if (r) setErr(r); else router.push(em.includes('admin') ? '/super-admin' : '/dashboard'); };
+  const go = async (e?: any) => { e?.preventDefault(); setBusy(true); setErr(''); const r = await login(email, password); setBusy(false); if (r) setErr(r); else router.push('/dashboard'); };
+  const quick = async (em: string, pw: string) => { setEmail(em); setPassword(pw); setBusy(true); const r = await login(em, pw); setBusy(false); if (r) setErr(r); else router.push('/dashboard'); };
   if (!ready) return <p className="p-10 text-center font-bold">Loading…</p>;
   return (
     <main className="grid min-h-screen md:grid-cols-2">
@@ -27,7 +27,7 @@ export default function Login() {
           <button disabled={busy} className="btn-primary mt-5 w-full">{busy ? 'Signing in…' : 'Login to Dashboard'}</button>
           <div className="mt-4 grid gap-2">
             <button type="button" onClick={() => quick('demo@rasoicloud.in', 'Demo@1234')} className="btn-ghost w-full">⚡ Quick demo — Restaurant owner</button>
-            <button type="button" onClick={() => quick('admin@rasoicloud.in', 'Admin@1234')} className="btn-ghost w-full !border-ink !text-ink"><ShieldCheck size={16} /> Super Admin login</button>
+            <button type="button" onClick={() => quick('cashier@rasoicloud.in', 'Cashier@1234')} className="btn-ghost w-full">👤 Demo staff (Cashier)</button>
           </div>
           <p className="mt-4 text-center text-sm text-slate-500">New business? <Link href="/register" className="font-bold text-brand">Start free trial</Link></p>
         </form>

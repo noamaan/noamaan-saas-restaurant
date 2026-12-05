@@ -8,15 +8,16 @@ import { syncTenant } from '@/lib/supabase';
 import { ShieldCheck, LogOut, Check, X, Plus, Trash2, IndianRupee, Building2, Clock, Activity } from 'lucide-react';
 
 export default function SuperAdmin() {
-  const { db, ready, session, logout, approvePayment, rejectPayment, savePlan, deletePlan, update } = useStore();
+  const { db, approvePayment, rejectPayment, savePlan, deletePlan, update } = useStore();
   const router = useRouter();
   const [tab, setTab] = useState<'overview' | 'tenants' | 'payments' | 'plans' | 'activity'>('overview');
   const [editing, setEditing] = useState<Plan | null>(null);
   const [newPlan, setNewPlan] = useState(false);
-  useEffect(() => { if (ready && (!session || session.role !== 'super_admin')) router.replace('/login'); }, [ready, session, router]);
+  const [me, setMe] = useState<string | null>(null);
+  useEffect(() => { fetch('/api/admin/me').then(r => { if (!r.ok) throw new Error('no'); return r.json(); }).then(j => setMe(j.email)).catch(() => router.replace('/admin-login')); }, [router]);
   const mrr = useMemo(() => db.tenants.filter(t => t.status === 'active').reduce((a, t) => { const p = db.plans.find(x => x.id === t.plan_id); return a + (p ? p.monthly_price : 0); }, 0), [db]);
   const approvedRevenue = db.payments.filter(p => p.status === 'approved').reduce((a, p) => a + p.amount, 0);
-  if (!ready || !session || session.role !== 'super_admin') return <p className="grid min-h-screen place-items-center font-bold">Verifying Super Admin…</p>;
+  if (!me) return <p className="grid min-h-screen place-items-center font-bold">Verifying Super Admin session…</p>;
   const pending = db.payments.filter(p => p.status === 'pending');
   const tenantAction = (id: string, patch: any, label: string) => { update(prev => { const d = deepClone(prev); const t = d.tenants.find(x => x.id === id); if (t) Object.assign(t, patch); return d; }, label); const t = db.tenants.find(x => x.id === id); if (t) syncTenant({ ...t, ...patch }); };
   const blankPlan = (): Plan => ({ id: uid(), slug: 'plan-' + Math.random().toString(36).slice(2, 6), name: '', category: 'stall', tagline: '', monthly_price: 99, yearly_price: 999, features: { 'POS Billing': true }, limits: { products: 50, orders_per_month: 1000, users: 1, outlets: 1 }, is_active: true, sort_order: db.plans.length + 1 });
@@ -26,7 +27,7 @@ export default function SuperAdmin() {
     <div className="min-h-screen bg-[#F4F6FB]">
       <header className="sticky top-0 z-30 flex items-center justify-between bg-ink px-4 py-3 text-white">
         <span className="flex items-center gap-2 font-black"><ShieldCheck className="text-brand" /> RasoiCloud Super Admin</span>
-        <span className="flex items-center gap-3 text-sm"><span className="hidden sm:inline text-white/60">{session.email}</span><button onClick={() => { logout(); router.push('/login'); }} className="chip bg-white/10 text-white"><LogOut size={13} /> Logout</button></span>
+        <span className="flex items-center gap-3 text-sm"><span className="hidden sm:inline text-white/60">{me}</span><button onClick={async () => { await fetch('/api/admin/logout', { method: 'POST' }); router.push('/admin-login'); router.refresh(); }} className="chip bg-white/10 text-white"><LogOut size={13} /> Logout</button></span>
       </header>
       <div className="mx-auto max-w-7xl p-4">
         <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">

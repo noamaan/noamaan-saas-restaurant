@@ -4,9 +4,12 @@ Production-style multi-tenant SaaS for Food Stalls, Cafes & Restaurants.
 One Next.js codebase, one Supabase Postgres database, one Super Admin.
 
 ## Live accounts (demo)
-- Super Admin: `admin@rasoicloud.in` / `Admin@1234` → `/super-admin`
 - Restaurant owner: `demo@rasoicloud.in` / `Demo@1234` → `/dashboard`
 - Stall owner: `chai@rasoicloud.in` / `Chai@1234`
+- Demo staff (Spice Route): cashier `cashier@rasoicloud.in` / `Cashier@1234`, kitchen `kitchen@rasoicloud.in` / `Kitchen@1234`
+- **Super Admin:** `/admin-login` — authenticated **server-side** (httpOnly HMAC cookie + middleware).
+  Credentials come only from server env vars `SUPER_ADMIN_EMAILS`, `SUPER_ADMIN_PASSWORD`,
+  `ADMIN_SESSION_SECRET`. There is no seeded/public admin account. Set them in Vercel → redeploy.
 
 ## Plans (dynamic — never hardcoded in UI)
 Seeded into Supabase `plans` table and editable in Super Admin → Plans & Pricing:

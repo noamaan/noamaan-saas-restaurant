@@ -30,7 +30,7 @@ export default function Landing() {
           </nav>
           <div className="flex gap-2">
             <Link href="/login" className="btn-ghost">Login</Link>
-            <Link href={session ? (session.role === 'super_admin' ? '/super-admin' : '/dashboard') : '/register'} className="btn-primary !px-4 sm:!px-5">{session ? 'Dashboard' : <><span className="sm:hidden">Start Free</span><span className="hidden sm:inline">Start Free Trial</span></>} <ArrowRight size={15} /></Link>
+            <Link href={session ? '/dashboard' : '/register'} className="btn-primary !px-4 sm:!px-5">{session ? 'Dashboard' : <><span className="sm:hidden">Start Free</span><span className="hidden sm:inline">Start Free Trial</span></>} <ArrowRight size={15} /></Link>
           </div>
         </div>
       </header>
@@ -52,7 +52,7 @@ export default function Landing() {
               <span><b className="text-xl">₹18Cr+</b><br /><span className="text-white/60">bills processed / yr</span></span>
               <span><b className="text-xl">4.9★</b><br /><span className="text-white/60">owner rating</span></span>
             </div>
-            <p className="mt-6 text-xs text-white/50">Demo logins — Owner: demo@rasoicloud.in / Demo@1234 · Super Admin: admin@rasoicloud.in / Admin@1234</p>
+            <p className="mt-6 text-xs text-white/50">Demo owner: demo@rasoicloud.in / Demo@1234 · Demo cashier: cashier@rasoicloud.in / Cashier@1234</p>
           </div>
           <div className="relative">
             <div className="card rotate-1 !bg-white text-ink shadow-soft">
@@ -145,7 +145,7 @@ export default function Landing() {
       <footer className="border-t py-8 text-center text-sm text-slate-500">
         <p className="font-black text-ink">Rasoi<span className="text-brand">Cloud</span> · Made in India 🇮🇳</p>
         <p className="mt-1">POS · GST · KOT · Inventory · WhatsApp CRM · Loyalty — one subscription, zero hidden charges.</p>
-        <p className="mt-2 text-xs">Demo: demo@rasoicloud.in / Demo@1234 · Super Admin: admin@rasoicloud.in / Admin@1234</p>
+        <p className="mt-2 text-xs">Demo owner: demo@rasoicloud.in / Demo@1234</p>
       </footer>
     </div>
   );

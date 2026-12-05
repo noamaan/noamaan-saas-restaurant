@@ -1,9 +1,10 @@
 export type Category = 'stall' | 'cafe' | 'restaurant';
 export type Role = 'super_admin' | 'tenant';
+export type StaffRole = 'owner' | 'manager' | 'cashier' | 'kitchen';
 export type TenantStatus = 'trial' | 'active' | 'pending' | 'suspended' | 'expired';
 export type OrderType = 'dine_in' | 'takeaway' | 'delivery';
 export interface Plan { id: string; slug: string; name: string; category: Category; tagline: string; monthly_price: number; yearly_price: number; features: Record<string, boolean>; limits: Record<string, number>; is_active: boolean; sort_order: number; }
-export interface User { id: string; email: string; password: string; name: string; role: Role; tenantId?: string; }
+export interface User { id: string; email: string; password: string; name: string; role: Role; tenantId?: string; staffRole?: StaffRole; phone?: string; }
 export interface Tenant { id: string; owner_id?: string; name: string; slug: string; category: Category; city: string; phone: string; gstin: string; upi_id: string; plan_id: string; status: TenantStatus; subscription_start?: string; subscription_end?: string; same_state_gst?: boolean; }
 export interface Product { id: string; tenant_id: string; name: string; category: string; price: number; gst_rate: number; veg: boolean; available: boolean; description: string; }
 export interface OrderItem { name: string; price: number; qty: number; gst_rate: number; }
@@ -17,4 +18,4 @@ export interface PaymentSubmission { id: string; tenant_id: string; tenant_name?
 export interface DiningTable { id: string; tenant_id: string; label: string; seats: number; status: 'free' | 'occupied' | 'reserved'; }
 export interface Activity { id: string; tenant_id?: string; actor: string; action: string; detail: string; created_at: string; }
 export interface DB { users: User[]; tenants: Tenant[]; plans: Plan[]; products: Product[]; orders: Order[]; customers: Customer[]; inventory: InventoryItem[]; suppliers: Supplier[]; expenses: Expense[]; coupons: Coupon[]; payments: PaymentSubmission[]; tables: DiningTable[]; activity: Activity[]; settings: { platformUpiId: string; platformName: string; }; }
-export interface Session { userId: string; email: string; role: Role; tenantId?: string; name: string; }
+export interface Session { userId: string; email: string; role: Role; tenantId?: string; name: string; staffRole?: StaffRole; }
